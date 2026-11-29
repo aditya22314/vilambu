@@ -423,3 +423,92 @@ disabled opacity. Desktop landing CTAs stack instead of sitting side by side.
   roles header, to-do card and "Not here yet" roster patterns.
 - A `next-server` was already listening on :3000 when this session started (not started by this agent);
   the review used `next dev` on :3001.
+
+---
+
+## 4. UX reviewer
+
+**Scope:** walked all seven journeys end to end in headless Chrome at 360×800, in ml and en, with
+mocked time, GPS and offline. Fixed every P0 and P1 I found. Business rules (Spec §7) are unchanged.
+One service extension is in line with 7.5 (see below). Full findings, tap counts and deferrals:
+**`docs/UX_REVIEW.md`**.
+
+**Status:** `npm run lint` ✅ · `npx tsc --noEmit` ✅ · `npm test` ✅ (83 tests, 8 files; +14) · `npm run build` ✅.
+Screenshots: `/home/claude/review/ux/{before,after}/`. Journey scripts: `/home/claude/review/ux/tools/`
+(`j1…j6.mjs`, `offline.mjs`, `deeplink.mjs`; `scen.ts setup|reconfirm|checkin|big|status` moves
+events through time). The baseline was measured on HEAD `eb8fe10` in a temporary worktree.
+
+**Tap counts.** J1 (server, WhatsApp link → confirmed): **9 → 7 taps, 5 → 4 screens**. There is no
+second "I'm in" any more and the OTP auto-submits. J3 (caterer, landing → first event on WhatsApp):
+**12 → 9 taps, 6 → 5 screens**. Before, the realistic paste (Maps share text or a short link) failed or
+left the pin on Kannur town.
+
+### What changed (by area)
+
+- **Network safety:** `src/lib/callAction()` wraps every client server-action call. A dropped connection
+  used to replace the page with the error boundary; it is now an `errors.NETWORK` toast. `NETWORK` was
+  added to `ERROR_CODES` (client-only). `ClaimButton` treats `ALREADY_CLAIMED` after a retry as
+  booked.
+- **Resume booking after login:** `src/lib/claim-intent.ts` + `IntentLink` / `ResumeClaim` in
+  `s/[code]/claim-button.tsx`. The intent lives in localStorage, comes only from a real tap and lasts 30 min.
+  A full role is never auto-waitlisted unless they had tapped "Join waitlist". The OTP auto-submits on
+  the 6th digit.
+- **Shift page:** the booked banner moved above the ticket. The "Still coming?" time is shown before
+  and after booking (read-only `event.reconfirmAt` added to `getShiftPage`).
+- **Claim page:** promotion-aware copy (`src/lib/promotion.ts`). A **flagged check-in can be retried with
+  GPS**: `checkIn()` updates the distance, clears the flag within 300 m, and keeps the arrival time.
+  This works only while unreviewed and only with a fix. `getClaimDetail().actions.canRetryCheckIn`.
+  Flag toasts explain why. The reminders prompt was added. There is a claim-specific `not-found.tsx`.
+- **Event form:** "Paste from Google Maps" comes first. It parses share text (name/address/URL; `src/lib/maps.ts`)
+  and resolves `maps.app.goo.gl` server-side via `resolveMapsLinkAction` → `services/maps.ts`
+  (Google-host allowlist, manual redirects, 4 s/hop). The place marker beats the viewport centre.
+  An unset pin gets a soft block. Lat/lng are collapsed. Role preset chips (`ROLE_PRESETS`). A new event
+  copies from the caterer's last event. `router.replace` after create/signup (no duplicate events
+  via Back). Signup goes straight to the first event.
+- **Roster:** search plus filter chips above 12 people (`src/lib/roster-search.ts`). Inline reject was removed
+  (approve only). Walk-in "They're here now — mark arrived": `addWorkerByPhone({ arrived })` /
+  `addWorkerSchema.arrived` refuses before the check-in window. A contact picker was added. The role
+  defaults to one with room. Pause has Undo. `?share=1` is stripped after opening. `RosterMeta.endAt` is new.
+- **Supervisor:** WhatsApp login invite after adding. Members without a worker profile go to `/c`, not
+  worker onboarding (`afterLoginPath`, `/me`). The edit page shows a reason instead of a 404. The plan
+  banner is hidden unless expired.
+- **Billing/admin:** billing comes first on mobile when not active. Record payment previews "active until".
+  The success toast has a **Tell owner** WhatsApp action.
+- **Copy:** 18 error messages now say what to do next. Late-drop warnings give the scale ("half as much
+  as not turning up"). Reminder copy no longer says "the night before".
+
+### Tests added
+
+`tests/ux.test.ts` (claim intent, Maps parsing + resolver with mocked fetch incl. SSRF refusal, roster
+search, promotion detection, `callAction`, walk-in add+arrived) and a check-in retry case in
+`tests/checkin-scoring.test.ts`.
+
+### New / changed Malayalam strings (owner please review)
+
+**Added (43):** `common.undo`, `onboarding.submitAndBook`, `shift.{filledWhileAway, bookingRole,
+bookedReport, bookedReminder, reconfirmNote}`, `me.todoSpotOpenedTitle`, `claim.{flaggedFarToast,
+flaggedDeniedToast, retryTitle, retryBodyFar, retryBodyNoGps, retryButton, cancelEarlyNote,
+spotOpenedTitle, spotOpenedBody, notFoundTitle, notFoundBody}`, `caterer.planExpiredSupervisor`,
+`eventForm.{mapsUrlLooking, mapsUrlNoPin, pinNotSet, pinNotSetToast, coordsToggle, addPreset,
+copiedFrom}`, `roster.{searchPlaceholder, filter, filterAll, filterNeedsYou, filterWaitlist,
+pickContact, addArrived, addFullError}`, `settings.{inviteTitle, inviteButton, inviteMessage}`,
+`admin.{recordedUntilToast, activeUntilPreview, tellOwner, tellOwnerMessage}`, `errors.NETWORK`.
+
+**Changed (33):** `me.{lateDrops, notificationsBody}`, `claim.{declineBody, cancelBody,
+cancelLateWarning, flaggedToast, confirmedBody}`, `eventForm.{mapsUrl, mapsUrlHint, mapsUrlFound,
+mapUnavailable, addRole}`, `roster.{addBody, rejectedToast, lateDrop}`, and 18 `errors.*`
+(listed in UX_REVIEW.md, "Cross-cutting"). The term "late drop" is now
+**'അവസാന നിമിഷം ഒഴിയൽ'** everywhere it appears as a label. Please check that it reads naturally.
+
+### Notes for later agents
+
+- **Integration:** `NotificationPrompt` now also renders on `/me/claims/[id]`. Once `enableNotifications()`
+  is wired, both places work. The Maps short-link resolver needs outbound HTTPS to `maps.app.goo.gl`
+  and `www.google.com` in production (blocked here; covered by mocked tests).
+- **Security:** `resolveMapsLinkAction` is authenticated (caterer members), uses an allowlist and
+  `redirect: "manual"`, and reads no bodies. Consider rate-limiting it along with the other actions.
+- Business-rule recommendations (reconfirm window ending after midnight for morning events,
+  60-minute promotion deadline at night, weighting "said No" below "no reply") are in UX_REVIEW.md.
+  I did not change them.
+- The `:3000` next-server that was already running is not mine. I used `next dev` on :3001 and
+  stopped it at the end.

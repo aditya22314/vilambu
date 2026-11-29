@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cn } from "@/lib/utils";
 import { redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { Building2, IndianRupee, MessageCircle, QrCode, Smartphone, Users } from "lucide-react";
@@ -43,11 +44,21 @@ export default async function SettingsPage({
             <ProfileForm caterer={data.caterer} readOnly={!isOwner} />
           </Card>
           <Card icon={Users} title={t("settings.members")}>
-            <Team catererId={catererId} members={data.members} meId={user.id} isOwner={isOwner} />
+            <Team
+              catererId={catererId}
+              catererName={data.caterer.name}
+              members={data.members}
+              meId={user.id}
+              isOwner={isOwner}
+            />
           </Card>
         </div>
 
-        <div id="billing" className="scroll-mt-32">
+        {/* On a phone, an owner whose trial is ending or over sees billing first. */}
+        <div
+          id="billing"
+          className={cn("scroll-mt-32", b && b.plan.status !== "ACTIVE" && "max-lg:order-first")}
+        >
           <Card icon={IndianRupee} title={t("settings.billing")}>
             {!b ? (
               <p className="text-muted-foreground">{t("settings.ownerOnly")}</p>

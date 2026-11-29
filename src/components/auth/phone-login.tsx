@@ -22,6 +22,11 @@ const RESEND_SECONDS = 30;
 /** Where to go after a successful login. Workers without a profile go through onboarding. */
 export function afterLoginPath(r: SessionResponse, next: string) {
   const catererFlow = next.startsWith("/c") || next.startsWith("/admin");
+  // An owner/supervisor who just opened the app (no particular page asked for) wants the
+  // dashboard; sending them through worker onboarding was confusing for captains.
+  if (r.needsOnboarding && next === "/me" && (r.isCatererMember || r.isAdmin)) {
+    return r.isCatererMember ? "/c" : "/admin";
+  }
   return r.needsOnboarding && !catererFlow ? `/onboarding?next=${encodeURIComponent(next)}` : next;
 }
 
@@ -47,7 +52,18 @@ export function PhoneLogin({ next, mode }: { next: string; mode: "dev" | "fireba
     return () => clearInterval(id);
   }, [step]);
 
-  const fail = (e: unknown) => setError(t(`errors.${e instanceof OtpError ? e.code : "INTERNAL"}`));
+  const fail = (e: unknown) =>
+    setError(
+      t(
+        `errors.${
+          e instanceof OtpError
+            ? e.code
+            : e instanceof TypeError || !navigator.onLine
+              ? "NETWORK"
+              : "INTERNAL"
+        }`,
+      ),
+    );
 
   async function send(target: string) {
     setBusy(true);
@@ -66,12 +82,12 @@ export function PhoneLogin({ next, mode }: { next: string; mode: "dev" | "fireba
     }
   }
 
-  async function verify() {
-    if (!e164) return;
+  async function verify(code = otp) {
+    if (!e164 || busy) return;
     setBusy(true);
     setError(null);
     try {
-      const r = await provider.verify(e164, otp.trim());
+      const r = await provider.verify(e164, code.trim());
       router.replace(afterLoginPath(r, next));
       router.refresh();
     } catch (e) {
@@ -178,8 +194,11 @@ export function PhoneLogin({ next, mode }: { next: string; mode: "dev" | "fireba
               aria-invalid={error ? true : undefined}
               aria-describedby={error ? "login-error" : undefined}
               onChange={(e) => {
-                setOtp(e.target.value.replace(/\D/g, "").slice(0, 6));
+                const code = e.target.value.replace(/\D/g, "").slice(0, 6);
+                setOtp(code);
                 setError(null);
+                // SMS autofill or the 6th digit: verify straight away (one less tap).
+                if (code.length === 6 && code !== otp) void verify(code);
               }}
             />
           </div>

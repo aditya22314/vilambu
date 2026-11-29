@@ -14,6 +14,7 @@ import {
   AlertDialogFooter,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { callAction } from "@/lib/call-action";
 import type { ActionResult } from "@/server/actions/result";
 
 export interface ConfirmSpec {
@@ -49,7 +50,7 @@ export function ActionButton({
 
   const run = () =>
     start(async () => {
-      const r = await action();
+      const r = await callAction(action);
       setOpen(false);
       if (!r.ok) {
         toast.error(t(`errors.${r.error}`));

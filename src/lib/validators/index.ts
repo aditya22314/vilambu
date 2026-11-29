@@ -39,6 +39,8 @@ export const addWorkerSchema = z.object({
   phone: phoneSchema,
   name: z.string().trim().max(60).optional().nullable(),
   overCapacity: z.boolean().optional(),
+  /** Walk-in at the venue: also mark them arrived (check-in window must be open). */
+  arrived: z.boolean().optional(),
 });
 
 export const checkInSchema = z.object({

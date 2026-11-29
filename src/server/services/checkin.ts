@@ -26,7 +26,9 @@ export interface CheckInResult {
 
 /**
  * Worker taps "I've arrived". With GPS within 300 m → CHECKED_IN; outside radius or no GPS →
- * CHECKED_IN with checkInFlagged for supervisor approval/rejection.
+ * CHECKED_IN with checkInFlagged for supervisor approval/rejection. A flagged, not-yet-reviewed
+ * check-in can be retried with GPS (e.g. after walking in from the bus stop); within 300 m the
+ * flag clears, otherwise the new distance is stored. Repeat taps are otherwise idempotent.
  */
 export async function checkIn(
   ctx: Ctx,
@@ -38,19 +40,7 @@ export async function checkIn(
     include: { event: true },
   });
   if (!claim || claim.userId !== input.userId) throw new AppError("NOT_FOUND");
-  if (claim.status === "CHECKED_IN") {
-    return {
-      status: "CHECKED_IN",
-      flagged: claim.checkInFlagged,
-      distanceM: claim.checkInDistanceM,
-    };
-  }
-  if (!CONFIRMED_LIKE.includes(claim.status)) throw new AppError("INVALID_STATUS");
-  if (claim.event.status === "CANCELLED") throw new AppError("EVENT_NOT_OPEN");
   const w = checkInWindow(claim.event);
-  if (now < w.opensAt) throw new AppError("CHECKIN_TOO_EARLY", undefined, { opensAt: w.opensAt });
-  if (now > w.closesAt) throw new AppError("CHECKIN_CLOSED");
-
   const hasGps =
     typeof input.lat === "number" &&
     typeof input.lng === "number" &&
@@ -65,6 +55,45 @@ export async function checkIn(
       )
     : null;
   const flagged = distanceM === null || distanceM > RULES.CHECKIN_RADIUS_M;
+
+  if (claim.status === "CHECKED_IN") {
+    // Retry of a flagged check-in (tapped on the bus, or location was off the first time).
+    // Only while unreviewed and only with a GPS fix; the original arrival time is kept.
+    const canRetry =
+      claim.checkInFlagged &&
+      !claim.checkInReviewedAt &&
+      hasGps &&
+      claim.event.status !== "CANCELLED" &&
+      now <= w.closesAt;
+    if (canRetry) {
+      const res = await ctx.db.claim.updateMany({
+        where: {
+          id: claim.id,
+          status: "CHECKED_IN",
+          checkInFlagged: true,
+          checkInReviewedAt: null,
+        },
+        data: {
+          checkInLat: input.lat,
+          checkInLng: input.lng,
+          checkInDistanceM: distanceM,
+          checkInFlagged: flagged,
+        },
+      });
+      if (res.count === 1) return { status: "CHECKED_IN", flagged, distanceM };
+    }
+    const fresh = await ctx.db.claim.findUniqueOrThrow({ where: { id: claim.id } });
+    return {
+      status: "CHECKED_IN",
+      flagged: fresh.checkInFlagged,
+      distanceM: fresh.checkInDistanceM,
+    };
+  }
+  if (!CONFIRMED_LIKE.includes(claim.status)) throw new AppError("INVALID_STATUS");
+  if (claim.event.status === "CANCELLED") throw new AppError("EVENT_NOT_OPEN");
+  if (now < w.opensAt) throw new AppError("CHECKIN_TOO_EARLY", undefined, { opensAt: w.opensAt });
+  if (now > w.closesAt) throw new AppError("CHECKIN_CLOSED");
+
   const res = await ctx.db.claim.updateMany({
     where: { id: claim.id, status: { in: CONFIRMED_LIKE } },
     data: {

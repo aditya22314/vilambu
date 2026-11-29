@@ -1,9 +1,53 @@
 import { addDays, toIstLocalInput } from "@/lib/time";
 import type { EventFormInitial } from "./event-form";
 
-/** Defaults for a brand-new event: tomorrow 10:00–15:00 IST in Kannur, one Server role. */
-export function newEventInitial(now: Date, locale: string): EventFormInitial {
+/** One-tap role presets on the event form (typical Kannur wedding rates; editable). */
+export const ROLE_PRESETS = [
+  { en: "Server", ml: "വിളമ്പൽ", headcount: 20, payPerHead: 600 },
+  { en: "Counter", ml: "കൗണ്ടർ", headcount: 2, payPerHead: 700 },
+  { en: "Cleaning", ml: "ക്ലീനിംഗ്", headcount: 3, payPerHead: 600 },
+] as const;
+
+/** The caterer's most recent event, to prefill a new one (roles, times, dress, drop-off). */
+export interface LastEventTemplate {
+  title: string;
+  reportAt: Date;
+  endAt: Date;
+  dressCode: string | null;
+  dropNote: string | null;
+  reconfirmLeadHours: number;
+  reconfirmWindowHours: number;
+  roles: { name: string; headcount: number; payPerHead: number }[];
+}
+
+/**
+ * Defaults for a brand-new event: tomorrow 10:00–15:00 IST in Kannur, one Server role.
+ * With `last`, times, roles, dress code, drop-off and reminder settings come from the caterer's
+ * previous event (most caterers run the same crew shape every time); title and venue stay empty.
+ */
+export function newEventInitial(
+  now: Date,
+  locale: string,
+  last?: LastEventTemplate | null,
+): EventFormInitial {
   const tomorrow = toIstLocalInput(addDays(now, 1)).slice(0, 10);
+  if (last && last.roles.length > 0) {
+    return {
+      ...newEventInitial(now, locale),
+      reportTime: toIstLocalInput(last.reportAt).slice(11, 16),
+      endTime: toIstLocalInput(last.endAt).slice(11, 16),
+      dressCode: last.dressCode ?? "",
+      dropNote: last.dropNote ?? "",
+      roles: last.roles.map((r) => ({
+        name: r.name,
+        headcount: r.headcount,
+        payPerHead: r.payPerHead,
+      })),
+      reconfirmLeadHours: last.reconfirmLeadHours,
+      reconfirmWindowHours: last.reconfirmWindowHours,
+      copiedFrom: last.title,
+    };
+  }
   return {
     title: "",
     date: tomorrow,
@@ -17,7 +61,13 @@ export function newEventInitial(now: Date, locale: string): EventFormInitial {
     dressCode: "",
     dropNote: "",
     notes: "",
-    roles: [{ name: locale === "ml" ? "വിളമ്പൽ" : "Server", headcount: 20, payPerHead: 600 }],
+    roles: [
+      {
+        name: locale === "ml" ? ROLE_PRESETS[0].ml : ROLE_PRESETS[0].en,
+        headcount: ROLE_PRESETS[0].headcount,
+        payPerHead: ROLE_PRESETS[0].payPerHead,
+      },
+    ],
     priorityMinScore: null,
     priorityWindowMins: null,
     opensAtLocal: null,

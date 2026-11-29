@@ -32,6 +32,8 @@ export const ERROR_CODES = [
   "INVALID_OTP",
   "AUTH_UNAVAILABLE",
   "RATE_LIMITED",
+  /** Client-side only: the request never reached the server (see src/lib/call-action.ts). */
+  "NETWORK",
   "INTERNAL",
 ] as const;
 

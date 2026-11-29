@@ -163,26 +163,4 @@ function round(n: number) {
   return Math.round(n * 1e6) / 1e6;
 }
 
-/** Pull "lat,lng" out of common Google Maps URL shapes. Short links can't be parsed. */
-export function coordsFromMapsUrl(url: string): { lat: number; lng: number } | null {
-  const patterns = [
-    /@(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/,
-    /[?&](?:q|query|ll|destination|center)=(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/,
-    /!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/,
-  ];
-  let text = url;
-  try {
-    text = decodeURIComponent(url);
-  } catch {
-    // keep raw
-  }
-  for (const re of patterns) {
-    const m = re.exec(text);
-    if (m) {
-      const lat = Number(m[1]);
-      const lng = Number(m[2]);
-      if (valid(lat, lng)) return { lat, lng };
-    }
-  }
-  return null;
-}
+export { coordsFromMapsUrl } from "@/lib/maps";

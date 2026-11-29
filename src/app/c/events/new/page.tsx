@@ -44,10 +44,28 @@ export default async function NewEventPage({
     );
   }
 
+  const last = await prisma.event.findFirst({
+    where: { catererId, status: { not: "CANCELLED" } },
+    orderBy: { createdAt: "desc" },
+    select: {
+      title: true,
+      reportAt: true,
+      endAt: true,
+      dressCode: true,
+      dropNote: true,
+      reconfirmLeadHours: true,
+      reconfirmWindowHours: true,
+      roles: {
+        orderBy: { sortOrder: "asc" },
+        select: { name: true, headcount: true, payPerHead: true },
+      },
+    },
+  });
+
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader back={back} title={t("eventForm.newTitle")} description={dash.caterer.name} />
-      <EventForm catererId={catererId} initial={newEventInitial(new Date(), locale)} />
+      <EventForm catererId={catererId} initial={newEventInitial(new Date(), locale, last)} />
     </div>
   );
 }

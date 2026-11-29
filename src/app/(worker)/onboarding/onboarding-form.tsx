@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -12,6 +12,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AREAS, type Area } from "@/lib/constants";
 import { cn } from "@/lib/utils";
+import { callAction } from "@/lib/call-action";
+import { readIntent, shiftCodeFromPath } from "@/lib/claim-intent";
 import { completeOnboardingAction } from "@/server/actions/worker";
 
 export function OnboardingForm({ next, defaultName }: { next: string; defaultName: string }) {
@@ -26,6 +28,13 @@ export function OnboardingForm({ next, defaultName }: { next: string; defaultNam
   // reason and fails contrast in sunlight).
   const [tried, setTried] = useState(false);
   const [pending, start] = useTransition();
+  // Came from "I'm in" on a shift page: the shift page books that role as soon as we return.
+  const [booking, setBooking] = useState(false);
+  useEffect(() => {
+    const code = shiftCodeFromPath(next);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount
+    if (code && readIntent(code)) setBooking(true);
+  }, [next]);
   const ready = name.trim().length >= 2 && area && adult && consent;
   const areaError = tried && !area;
   const checksError = tried && (!adult || !consent);
@@ -39,12 +48,14 @@ export function OnboardingForm({ next, defaultName }: { next: string; defaultNam
         if (name.trim().length < 2) setNameError(true);
         if (!ready) return;
         start(async () => {
-          const r = await completeOnboardingAction({
-            name,
-            area,
-            adultConfirmed: true,
-            consent: true,
-          });
+          const r = await callAction(() =>
+            completeOnboardingAction({
+              name,
+              area,
+              adultConfirmed: true,
+              consent: true,
+            }),
+          );
           if (!r.ok) return void toast.error(t(`errors.${r.error}`));
           router.replace(next);
         });
@@ -158,7 +169,7 @@ export function OnboardingForm({ next, defaultName }: { next: string; defaultNam
 
       <Button type="submit" size="lg" className="w-full" disabled={pending}>
         {pending && <Loader2 className="animate-spin" aria-hidden />}
-        {t("onboarding.submit")}
+        {booking ? t("onboarding.submitAndBook") : t("onboarding.submit")}
       </Button>
     </form>
   );

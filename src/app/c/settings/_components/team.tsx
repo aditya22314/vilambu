@@ -2,14 +2,15 @@
 
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
-import { Crown, Loader2, ShieldCheck, Trash2, UserPlus } from "lucide-react";
+import { Crown, Loader2, MessageCircle, ShieldCheck, Trash2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { ActionButton } from "@/components/action-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { displayPhone } from "@/lib/format";
-import { normalizeIndianPhone } from "@/lib/phone";
+import { normalizeIndianPhone, waDigits } from "@/lib/phone";
+import { callAction } from "@/lib/call-action";
 import { addMemberAction, removeMemberAction } from "@/server/actions/caterer";
 
 interface Member {
@@ -20,17 +21,21 @@ interface Member {
 
 export function Team({
   catererId,
+  catererName,
   members,
   meId,
   isOwner,
 }: {
   catererId: string;
+  catererName: string;
   members: Member[];
   meId: string;
   isOwner: boolean;
 }) {
   const t = useTranslations();
   const [phone, setPhone] = useState("");
+  // After adding a captain, offer a ready-made WhatsApp message telling them how to log in.
+  const [invite, setInvite] = useState<{ phone: string; name: string } | null>(null);
   const [name, setName] = useState("");
   const [phoneError, setPhoneError] = useState(false);
   const [pending, start] = useTransition();
@@ -82,6 +87,29 @@ export function Team({
         })}
       </ul>
       <p className="text-muted-foreground text-sm">{t("settings.membersHint")}</p>
+      {isOwner && invite && (
+        <div className="border-ok/30 bg-ok-soft space-y-2 rounded-2xl border p-4">
+          <p className="font-semibold">
+            {t("settings.inviteTitle", { name: invite.name || displayPhone(invite.phone) })}
+          </p>
+          <Button asChild variant="whatsapp" className="w-full">
+            <a
+              href={`https://wa.me/${waDigits(invite.phone)}?text=${encodeURIComponent(
+                t("settings.inviteMessage", {
+                  caterer: catererName,
+                  link: `${window.location.origin}/login?next=%2Fc`,
+                }),
+              )}`}
+              target="_blank"
+              rel="noreferrer"
+              onClick={() => setInvite(null)}
+            >
+              <MessageCircle aria-hidden />
+              {t("settings.inviteButton")}
+            </a>
+          </Button>
+        </div>
+      )}
       {isOwner && (
         <form
           className="bg-paper space-y-3 rounded-2xl border p-4"
@@ -89,9 +117,12 @@ export function Team({
             e.preventDefault();
             if (!normalizeIndianPhone(phone)) return setPhoneError(true);
             start(async () => {
-              const r = await addMemberAction({ catererId, phone, name: name || null });
+              const r = await callAction(() =>
+                addMemberAction({ catererId, phone, name: name || null }),
+              );
               if (!r.ok) return void toast.error(t(`errors.${r.error}`));
               toast.success(t("settings.addedToast"));
+              setInvite({ phone: normalizeIndianPhone(phone) ?? phone, name });
               setPhone("");
               setName("");
             });

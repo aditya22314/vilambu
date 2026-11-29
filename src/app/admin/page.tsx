@@ -101,6 +101,7 @@ export default async function AdminPage() {
                         tier={c.planTier}
                         paidUntil={c.paidUntil?.toISOString() ?? null}
                         prices={prices}
+                        ownerPhone={c.owners[0]?.phone ?? null}
                       />
                     </td>
                   </tr>
@@ -149,6 +150,7 @@ export default async function AdminPage() {
                   tier={c.planTier}
                   paidUntil={c.paidUntil?.toISOString() ?? null}
                   prices={prices}
+                  ownerPhone={c.owners[0]?.phone ?? null}
                 />
               </li>
             ))}

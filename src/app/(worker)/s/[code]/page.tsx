@@ -28,7 +28,7 @@ import { durationHours, formatLongDate, venueMapHref } from "@/lib/format";
 import { prisma } from "@/server/db";
 import { getSession } from "@/server/auth/session";
 import { getShiftPage } from "@/server/queries/shift";
-import { ClaimButton } from "./claim-button";
+import { ClaimButton, IntentLink, ResumeClaim } from "./claim-button";
 
 const load = cache(async (code: string) => {
   const session = await getSession();
@@ -92,6 +92,67 @@ export default async function ShiftPage({ params }: { params: Promise<{ code: st
         the roles scroll into view, where it settles in place as the section title. No JS.
       */}
       <div className="space-y-5">
+        {/* Already booked: shown first (it's what they came back for). Tone and words follow the
+            claim, so a waitlist never looks like a booking. */}
+        {myClaim && myChip && (
+          <Link
+            href={`/me/claims/${myClaim.id}`}
+            className={cn(
+              "flex flex-wrap items-center gap-3 rounded-2xl border p-4 transition-colors",
+              BOOKED_TONE[myChip] ?? BOOKED_TONE.CONFIRMED,
+            )}
+          >
+            <div className="min-w-[13rem] flex-1 space-y-1.5">
+              <StatusChip
+                status={myChip}
+                label={
+                  myChip === "NEEDS_RECONFIRM" && myClaim.reconfirmDeadline
+                    ? t("me.confirmBy", { time: formatTime(myClaim.reconfirmDeadline, locale) })
+                    : undefined
+                }
+              />
+              <p className="font-semibold">
+                {myChip === "WAITLISTED"
+                  ? `${t("shift.youAreWaitlisted", { position: myClaim.waitlistPosition ?? 1 })}${myRole ? ` · ${myRole.name}` : ""}`
+                  : myChip === "NEEDS_RECONFIRM"
+                    ? t("claim.stillComingTitle")
+                    : myChip === "RELEASED"
+                      ? t("claim.releasedBody")
+                      : myChip === "CANCELLED"
+                        ? t("claim.cancelledBody")
+                        : myChip === "NO_SHOW"
+                          ? t("claim.noShowBody")
+                          : myRole
+                            ? t("shift.yourSpot", { role: myRole.name })
+                            : t("shift.youAreIn")}
+              </p>
+              {myChip === "WAITLISTED" && (
+                <p className="text-[0.95rem]">{t("claim.waitlistBody")}</p>
+              )}
+              {(myChip === "CONFIRMED" || myChip === "RECONFIRMED") && (
+                <p className="text-[0.95rem]">
+                  {t("shift.bookedReport", {
+                    time: formatTime(event.reportAt, locale),
+                    date: formatDate(event.reportAt, locale),
+                  })}
+                  {myChip === "CONFIRMED" && (
+                    <>
+                      {" "}
+                      {t("shift.bookedReminder", {
+                        time: `${formatDate(event.reconfirmAt, locale)}, ${formatTime(event.reconfirmAt, locale)}`,
+                      })}
+                    </>
+                  )}
+                </p>
+              )}
+            </div>
+            <span className="text-primary inline-flex min-h-11 items-center gap-1 text-sm font-bold">
+              {t("shift.viewMySpot")}
+              <ArrowRight className="size-4" aria-hidden />
+            </span>
+          </Link>
+        )}
+
         <article className="bg-card overflow-hidden rounded-3xl border shadow-[var(--shadow-lift)]">
           <div className="bg-leaf-veins text-primary-foreground px-5 pt-5 pb-6">
             <p className="text-sm font-semibold text-white/85">
@@ -166,50 +227,6 @@ export default async function ShiftPage({ params }: { params: Promise<{ code: st
           </div>
         </article>
 
-        {/* Already booked: tone and words follow the claim, so a waitlist never looks like a booking */}
-        {myClaim && myChip && (
-          <Link
-            href={`/me/claims/${myClaim.id}`}
-            className={cn(
-              "flex flex-wrap items-center gap-3 rounded-2xl border p-4 transition-colors",
-              BOOKED_TONE[myChip] ?? BOOKED_TONE.CONFIRMED,
-            )}
-          >
-            <div className="min-w-[13rem] flex-1 space-y-1.5">
-              <StatusChip
-                status={myChip}
-                label={
-                  myChip === "NEEDS_RECONFIRM" && myClaim.reconfirmDeadline
-                    ? t("me.confirmBy", { time: formatTime(myClaim.reconfirmDeadline, locale) })
-                    : undefined
-                }
-              />
-              <p className="font-semibold">
-                {myChip === "WAITLISTED"
-                  ? `${t("shift.youAreWaitlisted", { position: myClaim.waitlistPosition ?? 1 })}${myRole ? ` · ${myRole.name}` : ""}`
-                  : myChip === "NEEDS_RECONFIRM"
-                    ? t("claim.stillComingTitle")
-                    : myChip === "RELEASED"
-                      ? t("claim.releasedBody")
-                      : myChip === "CANCELLED"
-                        ? t("claim.cancelledBody")
-                        : myChip === "NO_SHOW"
-                          ? t("claim.noShowBody")
-                          : myRole
-                            ? t("shift.yourSpot", { role: myRole.name })
-                            : t("shift.youAreIn")}
-              </p>
-              {myChip === "WAITLISTED" && (
-                <p className="text-[0.95rem]">{t("claim.waitlistBody")}</p>
-              )}
-            </div>
-            <span className="text-primary inline-flex min-h-11 items-center gap-1 text-sm font-bold">
-              {t("shift.viewMySpot")}
-              <ArrowRight className="size-4" aria-hidden />
-            </span>
-          </Link>
-        )}
-
         {/* Priority window */}
         {eligibility.opensForEveryoneAt && !closedKey && (
           <div className="border-turmeric bg-turmeric/15 flex gap-3 rounded-2xl border p-4">
@@ -257,11 +274,22 @@ export default async function ShiftPage({ params }: { params: Promise<{ code: st
         </div>
       )}
 
+      {showRoles && eligibility.canClaim && (
+        <ResumeClaim
+          code={event.code}
+          roles={data.roles.map((r) => ({ id: r.id, name: r.name, isFull: r.isFull }))}
+        />
+      )}
+
       {showRoles && (
         <section id="roles" aria-labelledby="roles-title" className="-mt-2 scroll-mt-20 space-y-3">
-          {eligibility.reason === "UNAUTHENTICATED" && (
-            <p className="text-muted-foreground text-[0.95rem]">{t("shift.loginHint")}</p>
-          )}
+          <p className="text-muted-foreground text-[0.95rem]">
+            {eligibility.reason === "UNAUTHENTICATED" && <>{t("shift.loginHint")} </>}
+            {now < event.reconfirmAt.getTime() &&
+              t("shift.reconfirmNote", {
+                time: `${formatDate(event.reconfirmAt, locale)}, ${formatTime(event.reconfirmAt, locale)}`,
+              })}
+          </p>
           {notYetOpen && (
             <p className="text-muted-foreground text-[0.95rem]">
               {t("shift.opensAt", { time: formatTime(event.opensAt, locale) })}
@@ -273,7 +301,8 @@ export default async function ShiftPage({ params }: { params: Promise<{ code: st
               return (
                 <li
                   key={r.id}
-                  className="bg-card rounded-2xl border p-4 shadow-[var(--shadow-card)]"
+                  id={`role-${r.id}`}
+                  className="bg-card scroll-mt-24 rounded-2xl border p-4 shadow-[var(--shadow-card)]"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
@@ -310,8 +339,11 @@ export default async function ShiftPage({ params }: { params: Promise<{ code: st
                   </p>
                   <div className="mt-3">
                     {eligibility.reason === "UNAUTHENTICATED" ? (
-                      <Link
+                      <IntentLink
                         href={`/login?next=${encodeURIComponent(here)}`}
+                        code={event.code}
+                        roleId={r.id}
+                        waitlist={r.isFull}
                         className={cn(
                           buttonVariants({
                             size: "lg",
@@ -321,14 +353,20 @@ export default async function ShiftPage({ params }: { params: Promise<{ code: st
                         )}
                       >
                         {r.isFull ? t("shift.joinWaitlist") : t("shift.imIn")}
-                      </Link>
+                      </IntentLink>
                     ) : eligibility.reason === "NEEDS_ONBOARDING" ? (
-                      <Link
+                      <IntentLink
                         href={`/onboarding?next=${encodeURIComponent(here)}`}
-                        className={cn(buttonVariants({ size: "lg" }), "w-full")}
+                        code={event.code}
+                        roleId={r.id}
+                        waitlist={r.isFull}
+                        className={cn(
+                          buttonVariants({ size: "lg", variant: r.isFull ? "outline" : "default" }),
+                          "w-full",
+                        )}
                       >
-                        {t("shift.finishProfile")}
-                      </Link>
+                        {r.isFull ? t("shift.joinWaitlist") : t("shift.imIn")}
+                      </IntentLink>
                     ) : priorityBlocked && eligibility.opensForEveryoneAt ? (
                       <p className="border-wait/35 bg-wait-soft text-wait flex min-h-13 items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-2 text-center font-semibold">
                         <Clock className="size-5 shrink-0" aria-hidden />

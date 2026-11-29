@@ -22,8 +22,25 @@ export default async function EditEventPage({ params }: { params: Promise<{ id: 
   const event = await assertEventAccess(prisma, user.id, id, RULES.EVENT_EDITOR_ROLES).catch(
     () => null,
   );
-  if (!event) notFound();
   const t = await getTranslations();
+  if (!event) {
+    // A supervisor who opens an edit link gets a reason, not a 404.
+    const asSupervisor = await assertEventAccess(prisma, user.id, id, RULES.ROSTER_ROLES).catch(
+      () => null,
+    );
+    if (!asSupervisor) notFound();
+    return (
+      <div className="mx-auto max-w-3xl">
+        <PageHeader
+          back={{ href: `/c/events/${id}`, label: asSupervisor.title }}
+          title={t("eventForm.editTitle")}
+        />
+        <p className="bg-wait-soft border-wait/30 text-wait rounded-2xl border p-4 font-semibold">
+          {t("caterer.supervisorNote")}
+        </p>
+      </div>
+    );
+  }
   const roles = await prisma.role.findMany({
     where: { eventId: id },
     orderBy: { sortOrder: "asc" },

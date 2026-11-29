@@ -6,7 +6,8 @@ import type { EventFormValues } from "@/lib/validators/event";
 import { addMember, createCaterer, removeMember, updateCaterer } from "../services/caterers";
 import { cancelEvent, createEvent, setEventClaimsOpen, updateEvent } from "../services/events";
 import type { ActionResult } from "./result";
-import { runAuthed } from "./run";
+import { AppError, runAuthed } from "./run";
+import { resolveMapsLink, type ResolvedMapsLink } from "../services/maps";
 
 /** Caterer signup → { catererId }. Starts the 14-day trial; caller becomes OWNER. */
 export async function createCatererAction(
@@ -112,5 +113,23 @@ export async function setEventClaimsOpenAction(input: {
       await setEventClaimsOpen(ctx, { actorId: user.id, ...data });
       return null;
     },
+  );
+}
+
+/**
+ * Looks up a maps.app.goo.gl share link so the event form can drop the pin. Caterer members
+ * only; Google hosts only (see services/maps.ts). `null` = couldn't read it, set the pin by hand.
+ */
+export async function resolveMapsLinkAction(input: {
+  url: string;
+}): Promise<ActionResult<ResolvedMapsLink | null>> {
+  return runAuthed(
+    z.object({ url: z.string().trim().url().max(500) }),
+    input,
+    async ({ user, data }) => {
+      if (user.memberships.length === 0) throw new AppError("FORBIDDEN");
+      return resolveMapsLink(data.url);
+    },
+    { refresh: false },
   );
 }

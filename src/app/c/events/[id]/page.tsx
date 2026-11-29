@@ -156,6 +156,7 @@ export default async function RosterPage({
         meta={{
           eventId: event.id,
           reportAt: event.reportAt.toISOString(),
+          endAt: event.endAt.toISOString(),
           correctionDeadline: data.correctionDeadline.toISOString(),
           isOwner,
         }}

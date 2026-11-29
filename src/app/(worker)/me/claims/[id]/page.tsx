@@ -21,12 +21,14 @@ import { InfoRow } from "@/components/info-row";
 import { PageHeader } from "@/components/page-header";
 import { StatusChip } from "@/components/status-chip";
 import { claimChip } from "@/lib/claim-ui";
-import { formatLongDate, venueMapHref } from "@/lib/format";
-import { formatDate, formatTime, HOUR } from "@/lib/time";
+import { formatDistance, formatLongDate, venueMapHref } from "@/lib/format";
+import { addHours, formatDate, formatTime, HOUR } from "@/lib/time";
+import { wasPromoted } from "@/lib/promotion";
 import { prisma } from "@/server/db";
 import { requireUserOrRedirect } from "@/server/auth/session";
 import { cancelClaimAction, reconfirmAction } from "@/server/actions/worker";
 import { getClaimDetail } from "@/server/queries/me";
+import { NotificationPrompt } from "../../_components/notification-prompt";
 import { CheckInButton } from "./check-in-button";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -50,6 +52,8 @@ export default async function ClaimPage({ params }: { params: Promise<{ id: stri
   const lateCancel =
     confirmedLike && now >= new Date(e.reportAt).getTime() - e.reconfirmLeadHours * HOUR;
 
+  const reconfirmAt = addHours(e.reportAt, -e.reconfirmLeadHours);
+  const promoted = wasPromoted(claim);
   const statusBody = eventCancelled
     ? t("claim.eventCancelledBody")
     : claim.status === "CHECKED_IN"
@@ -67,7 +71,9 @@ export default async function ClaimPage({ params }: { params: Promise<{ id: stri
             : claim.status === "RECONFIRMED"
               ? t("claim.reconfirmedBody")
               : claim.status === "CONFIRMED" && !actions.canReconfirm
-                ? t("claim.confirmedBody")
+                ? t("claim.confirmedBody", {
+                    time: `${formatDate(reconfirmAt, locale)}, ${formatTime(reconfirmAt, locale)}`,
+                  })
                 : null;
 
   return (
@@ -110,9 +116,13 @@ export default async function ClaimPage({ params }: { params: Promise<{ id: stri
       {/* Reconfirm */}
       {actions.canReconfirm && claim.reconfirmDeadline && (
         <section className="border-attn/50 bg-attn-soft space-y-3 rounded-2xl border-2 p-4">
-          <h2 className="text-xl font-semibold">{t("claim.stillComingTitle")}</h2>
+          <h2 className="text-xl font-semibold">
+            {promoted ? t("claim.spotOpenedTitle") : t("claim.stillComingTitle")}
+          </h2>
           <p className="text-[0.98rem]">
-            {t("claim.stillComingBody", { time: formatTime(claim.reconfirmDeadline, locale) })}
+            {t(promoted ? "claim.spotOpenedBody" : "claim.stillComingBody", {
+              time: formatTime(claim.reconfirmDeadline, locale),
+            })}
           </p>
           <ActionButton
             size="xl"
@@ -140,12 +150,29 @@ export default async function ClaimPage({ params }: { params: Promise<{ id: stri
         </section>
       )}
 
+      {/* Reminders: the "Still coming?" question arrives as a notification */}
+      {((claim.status === "CONFIRMED" && !actions.canReconfirm && now < reconfirmAt.getTime()) ||
+        claim.status === "WAITLISTED") &&
+        !eventCancelled &&
+        now < new Date(e.reportAt).getTime() && <NotificationPrompt />}
+
       {/* Check-in */}
       {actions.canCheckIn && (
         <section className="border-info/30 bg-info-soft space-y-3 rounded-2xl border p-4">
           <h2 className="text-xl font-semibold">{t("claim.arriveTitle")}</h2>
           <p className="text-[0.95rem]">{t("claim.arriveBody")}</p>
           <CheckInButton claimId={claim.id} />
+        </section>
+      )}
+      {actions.canRetryCheckIn && (
+        <section className="border-attn/40 bg-attn-soft space-y-3 rounded-2xl border border-dashed p-4">
+          <h2 className="text-lg font-semibold">{t("claim.retryTitle")}</h2>
+          <p className="text-[0.95rem]">
+            {claim.checkInDistanceM != null
+              ? t("claim.retryBodyFar", { distance: formatDistance(claim.checkInDistanceM) })
+              : t("claim.retryBodyNoGps")}
+          </p>
+          <CheckInButton claimId={claim.id} retry />
         </section>
       )}
       {!actions.canCheckIn &&
@@ -237,6 +264,7 @@ export default async function ClaimPage({ params }: { params: Promise<{ id: stri
               description: (
                 <div className="space-y-2">
                   <p>{t("claim.cancelBody")}</p>
+                  {!lateCancel && <p>{t("claim.cancelEarlyNote")}</p>}
                   {lateCancel && (
                     <p className="border-attn/40 bg-attn-soft text-attn flex gap-2 rounded-xl border p-3 font-semibold">
                       <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />

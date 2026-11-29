@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { callAction } from "@/lib/call-action";
 import { updateCatererAction } from "@/server/actions/caterer";
 
 export function ProfileForm({
@@ -36,13 +37,15 @@ export function ProfileForm({
       onSubmit={(e) => {
         e.preventDefault();
         start(async () => {
-          const r = await updateCatererAction({
-            catererId: caterer.id,
-            name: v.name,
-            area: v.area,
-            district: v.district,
-            upiNote: v.upiNote || null,
-          });
+          const r = await callAction(() =>
+            updateCatererAction({
+              catererId: caterer.id,
+              name: v.name,
+              area: v.area,
+              district: v.district,
+              upiNote: v.upiNote || null,
+            }),
+          );
           if (!r.ok) return void toast.error(t(`errors.${r.error}`));
           toast.success(t("settings.profileSaved"));
         });

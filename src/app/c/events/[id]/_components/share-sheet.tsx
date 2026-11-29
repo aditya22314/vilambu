@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "next-intl";
 import { Link2, MessageCircle, Share2 } from "lucide-react";
 import { CopyButton } from "@/components/copy-button";
@@ -37,6 +37,16 @@ export function ShareSheet({
 }) {
   const t = useTranslations("roster");
   const [open, setOpen] = useState(Boolean(defaultOpen));
+  // Opened from "?share=1" after creating the event: drop the flag so a reload or Back
+  // doesn't pop the sheet again.
+  useEffect(() => {
+    if (!defaultOpen) return;
+    const u = new URL(window.location.href);
+    if (u.searchParams.has("share")) {
+      u.searchParams.delete("share");
+      window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
+    }
+  }, [defaultOpen]);
   const [lang, setLang] = useState<"ml" | "en">("ml");
   const text = lang === "ml" ? share.ml : share.en;
   const wa = lang === "ml" ? share.waMl : share.waEn;

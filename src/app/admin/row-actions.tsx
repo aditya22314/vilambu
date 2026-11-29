@@ -10,6 +10,7 @@ import { Input, NativeSelect } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { formatDate } from "@/lib/time";
+import { callAction } from "@/lib/call-action";
 import { extendTrialAction, recordPaymentAction } from "@/server/actions/admin";
 
 function addMonths(d: Date, months: number) {
@@ -24,12 +25,14 @@ export function AdminRowActions({
   tier,
   paidUntil,
   prices,
+  ownerPhone,
 }: {
   catererId: string;
   name: string;
   tier: "FOUNDING" | "PRO";
   paidUntil: string | null;
   prices: { FOUNDING: number; PRO: number };
+  ownerPhone: string | null;
 }) {
   const t = useTranslations("admin");
   const te = useTranslations("errors");
@@ -40,6 +43,9 @@ export function AdminRowActions({
   const [amount, setAmount] = useState(String(prices[tier]));
   const [reference, setReference] = useState("");
   const [pending, start] = useTransition();
+  const [openedAt] = useState(() => Date.now());
+  const base = new Date(Math.max(openedAt, paidUntil ? new Date(paidUntil).getTime() : 0));
+  const periodEnd = addMonths(base, Number(months));
 
   return (
     <div className="flex flex-wrap gap-2">
@@ -59,18 +65,38 @@ export function AdminRowActions({
             onSubmit={(e) => {
               e.preventDefault();
               start(async () => {
-                const base = new Date(
-                  Math.max(Date.now(), paidUntil ? new Date(paidUntil).getTime() : 0),
+                const r = await callAction(() =>
+                  recordPaymentAction({
+                    catererId,
+                    amount: Number(amount),
+                    reference: reference || null,
+                    periodEnd,
+                    planTier,
+                  }),
                 );
-                const r = await recordPaymentAction({
-                  catererId,
-                  amount: Number(amount),
-                  reference: reference || null,
-                  periodEnd: addMonths(base, Number(months)),
-                  planTier,
-                });
                 if (!r.ok) return void toast.error(te(r.error));
-                toast.success(t("recordedToast"));
+                const until = formatDate(periodEnd, locale);
+                // Nothing tells the owner otherwise; one tap sends them a receipt note.
+                toast.success(t("recordedUntilToast", { date: until }), {
+                  duration: 12_000,
+                  action:
+                    ownerPhone && !ownerPhone.startsWith("deleted:")
+                      ? {
+                          label: t("tellOwner"),
+                          onClick: () =>
+                            window.open(
+                              `https://wa.me/${ownerPhone.replace(/\D/g, "")}?text=${encodeURIComponent(
+                                t("tellOwnerMessage", {
+                                  amount: Number(amount),
+                                  date: until,
+                                  reference: reference || "—",
+                                }),
+                              )}`,
+                              "_blank",
+                            ),
+                        }
+                      : undefined,
+                });
                 setOpen(false);
                 setReference("");
               });
@@ -128,6 +154,9 @@ export function AdminRowActions({
                 onChange={(e) => setReference(e.target.value)}
               />
             </div>
+            <p className="bg-ok-soft text-ok rounded-xl px-3 py-2 text-sm font-semibold sm:col-span-2">
+              {t("activeUntilPreview", { date: formatDate(periodEnd, locale) })}
+            </p>
             <Button
               type="submit"
               size="lg"

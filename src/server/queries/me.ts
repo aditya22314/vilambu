@@ -82,6 +82,13 @@ export async function getClaimDetail(
         e.status !== "CANCELLED" &&
         now >= w.opensAt &&
         now <= w.closesAt,
+      /** A flagged check-in the supervisor hasn't reviewed yet can be retried with GPS. */
+      canRetryCheckIn:
+        claim.status === "CHECKED_IN" &&
+        claim.checkInFlagged &&
+        !claim.checkInReviewedAt &&
+        e.status !== "CANCELLED" &&
+        now <= w.closesAt,
       checkInOpensAt: w.opensAt,
       checkInRadiusM: RULES.CHECKIN_RADIUS_M,
     },

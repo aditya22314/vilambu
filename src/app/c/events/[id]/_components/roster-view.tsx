@@ -8,6 +8,7 @@ import {
   EllipsisVertical,
   MessageCircle,
   Phone,
+  Search,
   ShieldAlert,
   Trash2,
   UserCheck,
@@ -20,6 +21,8 @@ import { FillMeter } from "@/components/fill-meter";
 import { ScoreBadge } from "@/components/score-badge";
 import { StatusChip } from "@/components/status-chip";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { matchesQuery } from "@/lib/roster-search";
 import {
   Sheet,
   SheetContent,
@@ -41,6 +44,10 @@ import { AddWorkerSheet } from "./add-worker-sheet";
 import type { EventStatus, RosterClaim, RosterMeta, RosterRole } from "./types";
 
 const POLL_MS = 5000;
+/** Above this many people the roster gets a search box and filter chips. */
+const SEARCH_FROM = 12;
+
+type Filter = "all" | "needsYou" | "waitlist";
 
 type GroupKey = "attention" | "missing" | "arrived" | "coming" | "confirmed" | "waitlist" | "gone";
 
@@ -101,6 +108,8 @@ export function RosterView({
   const [offline, setOffline] = useState(false);
   const [now, setNow] = useState(renderedAt);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
 
   const useServer = !polled || polled.at < renderedAt;
   const roles = useServer ? initialRoles : polled.roles;
@@ -164,6 +173,16 @@ export function RosterView({
     now >= new Date(meta.reportAt).getTime() - HOUR &&
     now <= new Date(meta.correctionDeadline).getTime();
   const selected = roles.flatMap((r) => r.claims).find((c) => c.id === selectedId) ?? null;
+  const people = roles.reduce((n, r) => n + r.claims.length, 0);
+  const showTools = people > SEARCH_FROM;
+  const filtering = showTools && (query.trim() !== "" || filter !== "all");
+  const visible = (c: RosterClaim) => {
+    if (!filtering) return true;
+    const g = groupOf(c, started);
+    if (filter === "needsYou" && g !== "attention" && g !== "missing") return false;
+    if (filter === "waitlist" && g !== "waitlist") return false;
+    return matchesQuery(c, query);
+  };
   const live = status === "OPEN" || status === "CLOSED";
 
   return (
@@ -191,7 +210,15 @@ export function RosterView({
               {t("roster.updatedAt", { time: formatTime(new Date(lastUpdated), locale) })}
             </span>
           )}
-          <AddWorkerSheet eventId={meta.eventId} roles={roles} onAdded={refresh} />
+          <AddWorkerSheet
+            eventId={meta.eventId}
+            roles={roles}
+            onAdded={refresh}
+            checkInOpen={
+              now >= new Date(meta.reportAt).getTime() - HOUR &&
+              now <= new Date(meta.endAt).getTime()
+            }
+          />
         </div>
         <dl className="grid grid-cols-3 gap-2 sm:grid-cols-5">
           <Stat
@@ -219,6 +246,56 @@ export function RosterView({
         </dl>
       </section>
 
+      {showTools && (
+        <div
+          data-roster-tools
+          className="bg-background/95 sticky top-0 z-20 -mx-4 space-y-2 px-4 py-2 backdrop-blur sm:static sm:mx-0 sm:px-0"
+        >
+          <div className="relative">
+            <Search
+              className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2"
+              aria-hidden
+            />
+            <Input
+              type="search"
+              inputMode="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t("roster.searchPlaceholder")}
+              aria-label={t("roster.searchPlaceholder")}
+              className="pl-10"
+            />
+          </div>
+          <div className="flex gap-2 overflow-x-auto" role="group" aria-label={t("roster.filter")}>
+            {(
+              [
+                ["all", t("roster.filterAll", { count: people })],
+                [
+                  "needsYou",
+                  t("roster.filterNeedsYou", { count: totals.attention + totals.missing }),
+                ],
+                ["waitlist", t("roster.filterWaitlist", { count: totals.waitlist })],
+              ] as const
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={filter === k}
+                onClick={() => setFilter(k)}
+                className={cn(
+                  "inline-flex min-h-11 shrink-0 items-center rounded-full border px-4 text-sm font-semibold whitespace-nowrap",
+                  filter === k
+                    ? "border-primary bg-leaf-soft text-secondary-foreground"
+                    : "bg-card hover:bg-accent",
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Roles */}
       <div className="grid gap-5 lg:grid-cols-2">
         {roles.map((r) => (
@@ -228,6 +305,8 @@ export function RosterView({
             locale={locale}
             now={now}
             started={started}
+            visible={visible}
+            filtering={filtering}
             onSelect={setSelectedId}
             onChanged={refresh}
           />
@@ -289,6 +368,8 @@ function RoleBlock({
   locale,
   now,
   started,
+  visible,
+  filtering,
   onSelect,
   onChanged,
 }: {
@@ -296,12 +377,14 @@ function RoleBlock({
   locale: string;
   now: number;
   started: boolean;
+  visible: (c: RosterClaim) => boolean;
+  filtering: boolean;
   onSelect: (id: string) => void;
   onChanged: () => void;
 }) {
   const t = useTranslations();
   const [showGone, setShowGone] = useState(false);
-  const groups = useMemo(() => {
+  const allGroups = useMemo(() => {
     const g = new Map<GroupKey, RosterClaim[]>();
     for (const c of role.claims) {
       const k = groupOf(c, started);
@@ -309,7 +392,14 @@ function RoleBlock({
     }
     return g;
   }, [role.claims, started]);
-  const waitlistIds = (groups.get("waitlist") ?? []).map((c) => c.id);
+  // Waitlist numbers come from the full list, so they stay right while searching.
+  const waitlistIds = (allGroups.get("waitlist") ?? []).map((c) => c.id);
+  const groups = new Map<GroupKey, RosterClaim[]>();
+  for (const [k, list] of allGroups) {
+    const shown = list.filter(visible);
+    if (shown.length) groups.set(k, shown);
+  }
+  if (filtering && groups.size === 0) return null;
 
   return (
     <section className="bg-card overflow-hidden rounded-2xl border shadow-[var(--shadow-card)]">
@@ -339,7 +429,7 @@ function RoleBlock({
         <div className="divide-y">
           {GROUP_ORDER.filter((k) => groups.has(k)).map((k) => {
             const list = groups.get(k)!;
-            const collapsed = k === "gone" && !showGone;
+            const collapsed = k === "gone" && !showGone && !filtering;
             return (
               <div key={k}>
                 {k === "gone" ? (
@@ -467,28 +557,19 @@ function PersonRow({
         <StatusChip status={chip} size="sm" className="max-[380px]:hidden" />
       </button>
       {flagged ? (
-        <div className="flex gap-1">
-          <ActionButton
-            size="icon"
-            variant="secondary"
-            aria-label={t("roster.approve")}
-            action={reviewCheckInAction.bind(null, { claimId: c.id, approve: true })}
-            successMessage={t("roster.approvedToast")}
-            onSuccess={onChanged}
-          >
-            <CircleCheck aria-hidden />
-          </ActionButton>
-          <ActionButton
-            size="icon"
-            variant="danger"
-            aria-label={t("roster.reject")}
-            action={reviewCheckInAction.bind(null, { claimId: c.id, approve: false })}
-            successMessage={t("roster.rejectedToast")}
-            onSuccess={onChanged}
-          >
-            <X aria-hidden />
-          </ActionButton>
-        </div>
+        // Approve is one tap. Reject (→ no-show, hurts their score) lives in the ⋮ sheet so a
+        // mis-tap at a crowded venue can't mark someone absent.
+        <ActionButton
+          variant="secondary"
+          className="min-w-11 px-3"
+          aria-label={t("roster.approve")}
+          action={reviewCheckInAction.bind(null, { claimId: c.id, approve: true })}
+          successMessage={t("roster.approvedToast")}
+          onSuccess={onChanged}
+        >
+          <CircleCheck aria-hidden />
+          <span className="max-sm:sr-only">{t("roster.approve")}</span>
+        </ActionButton>
       ) : missing && !deleted ? (
         <Button asChild variant="outline" className="min-w-11 px-3">
           <a href={`tel:${c.user.phone}`} aria-label={t("roster.call")}>

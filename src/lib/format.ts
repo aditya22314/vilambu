@@ -41,3 +41,8 @@ export function displayPhone(e164: string): string {
 export function isDeletedPhone(phone: string) {
   return phone.startsWith("deleted:");
 }
+
+/** 250 → "250 m", 1840 → "1.8 km" (same in both locales). */
+export function formatDistance(m: number): string {
+  return m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`;
+}

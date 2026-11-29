@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { ArrowRight, BellRing, CalendarHeart, LayoutDashboard, MapPinCheck } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
@@ -9,9 +10,10 @@ import { buttonVariants } from "@/components/ui/button";
 import { claimChip } from "@/lib/claim-ui";
 import { displayPhone } from "@/lib/format";
 import { formatTime } from "@/lib/time";
+import { wasPromoted } from "@/lib/promotion";
 import { cn } from "@/lib/utils";
 import { prisma } from "@/server/db";
-import { requireWorkerOrRedirect } from "@/server/auth/session";
+import { getCurrentUser, requireWorkerOrRedirect } from "@/server/auth/session";
 import { getMyShifts } from "@/server/queries/me";
 import { checkInWindow } from "@/server/services/checkin";
 import { AccountActions } from "./_components/account-actions";
@@ -21,6 +23,9 @@ import { ShiftListItem } from "./_components/shift-list-item";
 export const metadata: Metadata = { title: "My shifts" };
 
 export default async function MePage() {
+  // Owners/captains without a worker profile: "My shifts" means their dashboard.
+  const current = await getCurrentUser();
+  if (current && !current.worker && current.memberships.length > 0) redirect("/c");
   const user = await requireWorkerOrRedirect("/me");
   const [t, locale] = [await getTranslations(), await getLocale()];
   const data = await getMyShifts(prisma, user.id);
@@ -72,12 +77,14 @@ export default async function MePage() {
               <span className="min-w-0 flex-1 space-y-1">
                 <span className="block font-semibold">
                   {kind === "reply"
-                    ? t("me.todoReplyTitle", { title: c.event.title })
+                    ? wasPromoted(c)
+                      ? t("me.todoSpotOpenedTitle", { title: c.event.title })
+                      : t("me.todoReplyTitle", { title: c.event.title })
                     : t("me.todoArriveTitle", { venue: c.event.venueName })}
                 </span>
                 <span className="block text-[0.95rem]">
                   {kind === "reply" && c.reconfirmDeadline
-                    ? t("claim.stillComingBody", {
+                    ? t(wasPromoted(c) ? "claim.spotOpenedBody" : "claim.stillComingBody", {
                         time: formatTime(c.reconfirmDeadline, locale),
                       })
                     : t("claim.arriveBody")}

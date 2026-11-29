@@ -26,13 +26,17 @@ export function PlanBanner({
 }) {
   const t = useTranslations("caterer");
   const expired = plan.status === "EXPIRED";
+  // Billing is the owner's business; a captain only needs to know if new events are blocked.
+  if (!isOwner && !expired) return null;
   const soon = plan.status === "TRIAL" && plan.daysLeft <= 3;
   const text =
     plan.status === "TRIAL"
       ? t("trialDaysLeft", { days: plan.daysLeft })
       : plan.status === "ACTIVE" && plan.paidUntil
         ? t("activeUntil", { date: formatDate(plan.paidUntil, locale) })
-        : t("planExpired");
+        : isOwner
+          ? t("planExpired")
+          : t("planExpiredSupervisor");
   return (
     <div
       className={cn(

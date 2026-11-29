@@ -15,6 +15,7 @@ import {
   reconfirmAtOf,
 } from "./shared";
 import { findOrCreateUserByPhone } from "./users";
+import { checkInWindow, markAttendance } from "./checkin";
 
 /**
  * Supervisor adds someone by phone (e.g. a regular who called them). Creates the user if
@@ -30,6 +31,8 @@ export async function addWorkerByPhone(
     phone: string;
     name?: string | null;
     overCapacity?: boolean;
+    /** Walk-in standing in front of the supervisor: add and mark arrived in one go. */
+    arrived?: boolean;
   },
 ): Promise<{ claimId: string; status: ClaimStatus }> {
   const now = ctx.now();
@@ -41,9 +44,13 @@ export async function addWorkerByPhone(
   if (!role || role.eventId !== event.id) throw new AppError("NOT_FOUND");
   const phone = normalizeIndianPhone(input.phone);
   if (!phone) throw new AppError("INVALID_PHONE");
+  if (input.arrived) {
+    const w = checkInWindow(event);
+    if (now < w.opensAt) throw new AppError("CHECKIN_TOO_EARLY", undefined, { opensAt: w.opensAt });
+  }
   const user = await findOrCreateUserByPhone(ctx.db, phone, input.name ?? null);
 
-  return ctx.db.$transaction(async (tx) => {
+  const added = await ctx.db.$transaction(async (tx) => {
     await lockRole(tx, role.id);
     const existing = await tx.claim.findUnique({
       where: { eventId_userId: { eventId: event.id, userId: user.id } },
@@ -73,6 +80,13 @@ export async function addWorkerByPhone(
         });
     return { claimId: claim.id, status };
   }, TX_OPTIONS);
+  if (!input.arrived) return added;
+  return {
+    claimId: added.claimId,
+    status: (
+      await markAttendance(ctx, { actorId: input.actorId, claimId: added.claimId, attended: true })
+    ).status,
+  };
 }
 
 /** Supervisor removes someone from the roster (no late-drop penalty). Promotes the waitlist. */

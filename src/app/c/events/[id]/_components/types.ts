@@ -42,6 +42,7 @@ export type EventStatus = "OPEN" | "CLOSED" | "CANCELLED" | "COMPLETED";
 export interface RosterMeta {
   eventId: string;
   reportAt: string;
+  endAt: string;
   correctionDeadline: string;
   isOwner: boolean;
 }

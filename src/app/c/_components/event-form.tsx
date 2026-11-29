@@ -2,12 +2,13 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useFieldArray, useForm, useWatch, type FieldPath } from "react-hook-form";
 import {
   Bus,
   CalendarClock,
   ChevronDown,
+  Info,
   Loader2,
   MapPin,
   Plus,
@@ -21,9 +22,16 @@ import { Input, NativeSelect, Textarea } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
-import { createEventAction, updateEventAction } from "@/server/actions/caterer";
+import { callAction } from "@/lib/call-action";
+import {
+  createEventAction,
+  resolveMapsLinkAction,
+  updateEventAction,
+} from "@/server/actions/caterer";
+import { coordsFromMapsUrl, isShortMapsLink, parseMapsShare } from "@/lib/maps";
 import type { EventFormValues } from "@/lib/validators/event";
-import { coordsFromMapsUrl, VenuePicker } from "./venue-picker";
+import { VenuePicker } from "./venue-picker";
+import { ROLE_PRESETS } from "./event-initial";
 
 export interface EventFormInitial {
   title: string;
@@ -46,6 +54,8 @@ export interface EventFormInitial {
   opensAtIsFuture: boolean;
   reconfirmLeadHours: number;
   reconfirmWindowHours: number;
+  /** Title of the event the defaults were copied from (new events only). */
+  copiedFrom?: string | null;
 }
 
 interface FormState {
@@ -119,10 +129,15 @@ export function EventForm({
   initial: EventFormInitial;
 }) {
   const t = useTranslations();
+  const locale = useLocale();
   const router = useRouter();
   const [pending, start] = useTransition();
   const [rolesError, setRolesError] = useState<string | null>(null);
-  const [mapsHint, setMapsHint] = useState(false);
+  const [mapsState, setMapsState] = useState<"idle" | "found" | "looking" | "notFound">("idle");
+  // New events start with the pin on Kannur town. Every check-in would then be "too far", so
+  // ask once before creating if the pin was never set (edits already have a real pin).
+  const [pinSet, setPinSet] = useState(Boolean(eventId) || Boolean(initial.mapsUrl));
+  const [pinWarned, setPinWarned] = useState(false);
   const [moreOpen, setMoreOpen] = useState(
     Boolean(initial.priorityMinScore) || initial.opensAtIsFuture,
   );
@@ -179,8 +194,45 @@ export function EventForm({
   };
   const required = { required: t("eventForm.required") };
 
+  /** Paste of a Maps link or of Google Maps' share text ("Name\nAddress\nhttps://maps.app.goo.gl/…"). */
+  const applyMapsText = (raw: string) => {
+    const { url, name, address } = parseMapsShare(raw);
+    if (!url) {
+      setMapsState("idle");
+      return;
+    }
+    if (url !== raw) setValue("mapsUrl", url, { shouldDirty: true });
+    if (name && !form.getValues("venueName")) setValue("venueName", name, { shouldDirty: true });
+    if (address && !form.getValues("venueAddress"))
+      setValue("venueAddress", address, { shouldDirty: true });
+    const setPin = (c: { lat: number; lng: number }) => {
+      setValue("venueLat", String(c.lat), { shouldDirty: true, shouldValidate: true });
+      setValue("venueLng", String(c.lng), { shouldDirty: true, shouldValidate: true });
+      setPinSet(true);
+      setMapsState("found");
+    };
+    const c = coordsFromMapsUrl(url);
+    if (c) return setPin(c);
+    if (!isShortMapsLink(url)) return setMapsState("notFound");
+    setMapsState("looking");
+    void callAction(() => resolveMapsLinkAction({ url })).then((r) => {
+      if (form.getValues("mapsUrl") !== url) return; // a newer paste won
+      if (r.ok && r.data) {
+        setPin(r.data);
+        if (r.data.name && !form.getValues("venueName"))
+          setValue("venueName", r.data.name, { shouldDirty: true });
+      } else setMapsState("notFound");
+    });
+  };
+
   const onSubmit = handleSubmit((v) => {
     setRolesError(null);
+    if (!pinSet && !pinWarned) {
+      setPinWarned(true);
+      document.getElementById("venue-pin")?.scrollIntoView({ block: "center", behavior: "smooth" });
+      toast.warning(t("eventForm.pinNotSetToast"));
+      return;
+    }
     const reportAt = `${v.date}T${v.reportTime}`;
     const endAt = `${endsNextDay ? addDay(v.date) : v.date}T${v.endTime}`;
     let opensAt: string | null = null;
@@ -212,8 +264,8 @@ export function EventForm({
     };
     start(async () => {
       const r = eventId
-        ? await updateEventAction({ eventId, data })
-        : await createEventAction({ catererId, data });
+        ? await callAction(() => updateEventAction({ eventId, data }))
+        : await callAction(() => createEventAction({ catererId, data }));
       if (!r.ok) {
         if (r.fieldErrors) {
           for (const [key, codes] of Object.entries(r.fieldErrors)) {
@@ -239,12 +291,20 @@ export function EventForm({
         return;
       }
       toast.success(eventId ? t("eventForm.savedToast") : t("eventForm.createdToast"));
-      router.push(`/c/events/${r.data.eventId}${eventId ? "" : "?share=1"}`);
+      // replace: Back from the roster must not land on a filled-in form (a second submit
+      // would create a duplicate event).
+      router.replace(`/c/events/${r.data.eventId}${eventId ? "" : "?share=1"}`);
     });
   });
 
   return (
     <form onSubmit={onSubmit} noValidate className="space-y-5 pb-24 sm:pb-0">
+      {initial.copiedFrom && (
+        <p className="bg-leaf-soft text-secondary-foreground flex items-start gap-2 rounded-xl px-3 py-2.5 text-sm font-medium">
+          <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
+          {t("eventForm.copiedFrom", { title: initial.copiedFrom })}
+        </p>
+      )}
       {/* When */}
       <FormSection icon={CalendarClock} title={t("eventForm.sectionWhen")}>
         <Field label={t("eventForm.title")} error={err("title")} htmlFor="title">
@@ -299,6 +359,43 @@ export function EventForm({
 
       {/* Where */}
       <FormSection icon={MapPin} title={t("eventForm.sectionWhere")}>
+        <Field
+          label={t("eventForm.mapsUrl")}
+          optional
+          htmlFor="mapsUrl"
+          hint={
+            mapsState === "found"
+              ? t("eventForm.mapsUrlFound")
+              : mapsState === "looking"
+                ? t("eventForm.mapsUrlLooking")
+                : mapsState === "notFound"
+                  ? t("eventForm.mapsUrlNoPin")
+                  : t("eventForm.mapsUrlHint")
+          }
+          hintTone={mapsState === "found" ? "ok" : mapsState === "notFound" ? "attn" : undefined}
+          error={err("mapsUrl")}
+        >
+          <Input
+            id="mapsUrl"
+            type="url"
+            inputMode="url"
+            placeholder="https://maps.app.goo.gl/…"
+            aria-invalid={!!err("mapsUrl") || undefined}
+            {...register("mapsUrl", {
+              onChange: (e: React.ChangeEvent<HTMLInputElement>) => applyMapsText(e.target.value),
+            })}
+            onPaste={(e) => {
+              // Inputs drop the line breaks of Maps' share text; read the clipboard instead.
+              const raw = e.clipboardData.getData("text");
+              if (/\n/.test(raw) || !/^\s*https:\/\//i.test(raw)) {
+                e.preventDefault();
+                const { url } = parseMapsShare(raw);
+                setValue("mapsUrl", url ?? raw.trim(), { shouldDirty: true });
+                applyMapsText(raw);
+              }
+            }}
+          />
+        </Field>
         <Field label={t("eventForm.venueName")} error={err("venueName")} htmlFor="venueName">
           <Input
             id="venueName"
@@ -319,73 +416,75 @@ export function EventForm({
         >
           <Input id="venueAddress" maxLength={300} {...register("venueAddress")} />
         </Field>
-        <Field
-          label={t("eventForm.mapsUrl")}
-          optional
-          htmlFor="mapsUrl"
-          hint={mapsHint ? t("eventForm.mapsUrlFound") : t("eventForm.mapsUrlHint")}
-          hintTone={mapsHint ? "ok" : undefined}
-          error={err("mapsUrl")}
+        <div
+          id="venue-pin"
+          className={cn(
+            "scroll-mt-24 space-y-2",
+            pinWarned &&
+              !pinSet &&
+              "border-attn/50 bg-attn-soft -mx-2 rounded-xl border border-dashed p-2",
+          )}
         >
-          <Input
-            id="mapsUrl"
-            type="url"
-            inputMode="url"
-            placeholder="https://maps.google.com/…"
-            aria-invalid={!!err("mapsUrl") || undefined}
-            {...register("mapsUrl", {
-              onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
-                const c = coordsFromMapsUrl(e.target.value);
-                setMapsHint(Boolean(c));
-                if (c) {
-                  setValue("venueLat", String(c.lat), { shouldDirty: true });
-                  setValue("venueLng", String(c.lng), { shouldDirty: true });
-                }
-              },
-            })}
-          />
-        </Field>
-        <div className="space-y-2">
           <p className="text-[0.95rem] font-semibold">{t("eventForm.pin")}</p>
           <p className="text-muted-foreground -mt-1 text-sm">{t("eventForm.pinHint")}</p>
+          {pinWarned && !pinSet && (
+            <p role="alert" className="text-attn text-sm font-semibold">
+              {t("eventForm.pinNotSet")}
+            </p>
+          )}
           <VenuePicker
             lat={lat}
             lng={lng}
             onChange={(la, ln) => {
               setValue("venueLat", String(la), { shouldDirty: true, shouldValidate: true });
               setValue("venueLng", String(ln), { shouldDirty: true, shouldValidate: true });
+              setPinSet(true);
             }}
           />
-          <div className="grid grid-cols-2 gap-3">
-            <Field label={t("eventForm.lat")} error={err("venueLat")} htmlFor="venueLat">
-              <Input
-                id="venueLat"
-                inputMode="decimal"
-                className="tabular"
-                aria-invalid={!!err("venueLat") || undefined}
-                {...register("venueLat", {
-                  ...required,
-                  validate: (v) =>
-                    (Number.isFinite(Number(v)) && Math.abs(Number(v)) <= 90) ||
-                    t("eventForm.invalid"),
-                })}
+          <details
+            className="group"
+            open={Boolean(err("venueLat") || err("venueLng")) || undefined}
+          >
+            <summary className="text-primary inline-flex min-h-11 cursor-pointer items-center gap-1 text-sm font-semibold">
+              {t("eventForm.coordsToggle")}
+              <ChevronDown
+                className="size-4 transition-transform group-open:rotate-180"
+                aria-hidden
               />
-            </Field>
-            <Field label={t("eventForm.lng")} error={err("venueLng")} htmlFor="venueLng">
-              <Input
-                id="venueLng"
-                inputMode="decimal"
-                className="tabular"
-                aria-invalid={!!err("venueLng") || undefined}
-                {...register("venueLng", {
-                  ...required,
-                  validate: (v) =>
-                    (Number.isFinite(Number(v)) && Math.abs(Number(v)) <= 180) ||
-                    t("eventForm.invalid"),
-                })}
-              />
-            </Field>
-          </div>
+            </summary>
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <Field label={t("eventForm.lat")} error={err("venueLat")} htmlFor="venueLat">
+                <Input
+                  id="venueLat"
+                  inputMode="decimal"
+                  className="tabular"
+                  aria-invalid={!!err("venueLat") || undefined}
+                  {...register("venueLat", {
+                    ...required,
+                    onChange: () => setPinSet(true),
+                    validate: (v) =>
+                      (Number.isFinite(Number(v)) && Math.abs(Number(v)) <= 90) ||
+                      t("eventForm.invalid"),
+                  })}
+                />
+              </Field>
+              <Field label={t("eventForm.lng")} error={err("venueLng")} htmlFor="venueLng">
+                <Input
+                  id="venueLng"
+                  inputMode="decimal"
+                  className="tabular"
+                  aria-invalid={!!err("venueLng") || undefined}
+                  {...register("venueLng", {
+                    ...required,
+                    validate: (v) =>
+                      (Number.isFinite(Number(v)) && Math.abs(Number(v)) <= 180) ||
+                      t("eventForm.invalid"),
+                    onChange: () => setPinSet(true),
+                  })}
+                />
+              </Field>
+            </div>
+          </details>
         </div>
       </FormSection>
 
@@ -475,15 +574,45 @@ export function EventForm({
         </ul>
         {rolesError && <p className="text-bad text-sm font-semibold">{rolesError}</p>}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={roles.fields.length >= 10}
-            onClick={() => roles.append({ name: "", headcount: 5, payPerHead: 600 })}
-          >
-            <Plus aria-hidden />
-            {t("eventForm.addRole")}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {ROLE_PRESETS.filter(
+              (p) =>
+                !(w.roles ?? []).some(
+                  (r) =>
+                    r?.name?.trim().toLowerCase() === p.en.toLowerCase() ||
+                    r?.name?.trim() === p.ml,
+                ),
+            ).map((p) => (
+              <Button
+                key={p.en}
+                type="button"
+                variant="secondary"
+                disabled={roles.fields.length >= 10}
+                onClick={() =>
+                  roles.append({
+                    name: locale === "ml" ? p.ml : p.en,
+                    headcount: p.headcount,
+                    payPerHead: p.payPerHead,
+                  })
+                }
+              >
+                <Plus aria-hidden />
+                {t("eventForm.addPreset", {
+                  role: locale === "ml" ? p.ml : p.en,
+                  amount: p.payPerHead,
+                })}
+              </Button>
+            ))}
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={roles.fields.length >= 10}
+              onClick={() => roles.append({ name: "", headcount: 5, payPerHead: 600 })}
+            >
+              <Plus aria-hidden />
+              {t("eventForm.addRole")}
+            </Button>
+          </div>
           <p className="tabular text-sm font-semibold">
             {t("eventForm.totals", {
               count: totals.count,
@@ -708,7 +837,7 @@ function Field({
   htmlFor: string;
   error?: string;
   hint?: string;
-  hintTone?: "ok";
+  hintTone?: "ok" | "attn";
   optional?: boolean;
   className?: string;
   children: React.ReactNode;
@@ -731,7 +860,11 @@ function Field({
         <p
           className={cn(
             "text-sm",
-            hintTone === "ok" ? "text-ok font-semibold" : "text-muted-foreground",
+            hintTone === "ok"
+              ? "text-ok font-semibold"
+              : hintTone === "attn"
+                ? "text-attn font-semibold"
+                : "text-muted-foreground",
           )}
         >
           {hint}

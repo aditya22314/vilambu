@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AREAS } from "@/lib/constants";
+import { callAction } from "@/lib/call-action";
 import { createCatererAction } from "@/server/actions/caterer";
 
 const DISTRICTS = [
@@ -45,13 +46,15 @@ export function SignupForm() {
         setErrors(errs);
         if (errs.name || errs.area) return;
         start(async () => {
-          const r = await createCatererAction({ name, area, district });
+          const r = await callAction(() => createCatererAction({ name, area, district }));
           if (!r.ok) {
             if (r.fieldErrors)
               setErrors(Object.fromEntries(Object.keys(r.fieldErrors).map((k) => [k, true])));
             return void toast.error(t(`errors.${r.error}`));
           }
-          router.push(`/c?caterer=${r.data.catererId}`);
+          // Straight to the first event: that's why they signed up. replace: Back shouldn't
+          // reopen the signup form (a second submit would create a second business).
+          router.replace(`/c/events/new?caterer=${r.data.catererId}`);
         });
       }}
     >

@@ -4,6 +4,7 @@ import { assertClaimable, priorityWindowEndsAt, waitlistPositionOf } from "../se
 import { roleFillCounts } from "../services/events";
 import { normalizeShortCode } from "../services/shortcode";
 import { countedShifts } from "../services/scoring";
+import { reconfirmAtOf } from "../services/shared";
 
 /**
  * Public shift page data (/s/[code]). Safe for logged-out viewers: only public event fields.
@@ -84,6 +85,8 @@ export async function getShiftPage(
       notes: event.notes,
       opensAt: event.opensAt,
       priorityMinScore: event.priorityMinScore,
+      /** When "Still coming?" is asked (reportAt − reconfirmLeadHours). */
+      reconfirmAt: reconfirmAtOf(event),
     },
     caterer: event.caterer,
     roles: event.roles.map((r) => {

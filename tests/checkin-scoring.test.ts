@@ -84,6 +84,53 @@ describe("7.5 check-in", () => {
     expect(noGps).toEqual({ status: "CHECKED_IN", flagged: true, distanceM: null });
   });
 
+  it("a flagged, unreviewed check-in can be retried with GPS (keeps arrival time)", async () => {
+    const { ctx, clock, owner, workers, claims } = await setup(2);
+    clock.set(addMinutes(REPORT, -20));
+    // tapped on the bus, 2 km away
+    const first = await checkIn(ctx, {
+      userId: workers[0].id,
+      claimId: claims[0].claimId,
+      ...north(2000),
+    });
+    expect(first).toMatchObject({ flagged: true, distanceM: 2000 });
+    const arrivedAt = (await claim(claims[0].claimId)).checkedInAt;
+    clock.set(addMinutes(REPORT, -5));
+    // still outside: distance updates, stays flagged
+    expect(
+      await checkIn(ctx, { userId: workers[0].id, claimId: claims[0].claimId, ...north(800) }),
+    ).toEqual({ status: "CHECKED_IN", flagged: true, distanceM: 800 });
+    // no GPS on a retry changes nothing
+    expect(
+      await checkIn(ctx, {
+        userId: workers[0].id,
+        claimId: claims[0].claimId,
+        lat: null,
+        lng: null,
+      }),
+    ).toEqual({ status: "CHECKED_IN", flagged: true, distanceM: 800 });
+    // at the venue: flag clears, original arrival time kept
+    expect(
+      await checkIn(ctx, { userId: workers[0].id, claimId: claims[0].claimId, ...north(100) }),
+    ).toEqual({ status: "CHECKED_IN", flagged: false, distanceM: 100 });
+    expect((await claim(claims[0].claimId)).checkedInAt).toEqual(arrivedAt);
+
+    // once the supervisor has reviewed it, a retry doesn't change anything
+    await checkIn(ctx, { userId: workers[1].id, claimId: claims[1].claimId });
+    await reviewFlaggedCheckIn(ctx, {
+      actorId: owner.id,
+      claimId: claims[1].claimId,
+      approve: true,
+    });
+    await testDb().claim.update({
+      where: { id: claims[1].claimId },
+      data: { checkInFlagged: true }, // simulate an approved-then-reflagged edge: reviewed wins
+    });
+    expect(
+      await checkIn(ctx, { userId: workers[1].id, claimId: claims[1].claimId, ...north(50) }),
+    ).toMatchObject({ flagged: true, distanceM: null });
+  });
+
   it("only from reportAt − 60 min until endAt", async () => {
     const { ctx, clock, workers, claims } = await setup(1);
     clock.set(addMinutes(REPORT, -61));
