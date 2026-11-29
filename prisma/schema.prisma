@@ -1,0 +1,244 @@
+// Vilambu data model. See VILAMBU_SPEC.md Section 6.
+// All times are UTC. Money is integer rupees.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum MemberRole {
+  OWNER
+  SUPERVISOR
+}
+
+enum EventStatus {
+  OPEN
+  CLOSED
+  CANCELLED
+  COMPLETED
+}
+
+enum ClaimStatus {
+  CONFIRMED
+  WAITLISTED
+  RECONFIRMED
+  RELEASED
+  CANCELLED
+  CHECKED_IN
+  NO_SHOW
+}
+
+enum PlanStatus {
+  TRIAL
+  ACTIVE
+  EXPIRED
+}
+
+enum PlanTier {
+  FOUNDING
+  PRO
+}
+
+model User {
+  id            String             @id @default(cuid())
+  /// E.164 (+91XXXXXXXXXX). Replaced by "deleted:<hash>" on account deletion.
+  phone         String             @unique
+  name          String?
+  locale        String             @default("ml")
+  createdAt     DateTime           @default(now())
+  deletedAt     DateTime?
+  worker        WorkerProfile?
+  memberships   Member[]
+  claims        Claim[]
+  pushSubs      PushSubscription[]
+  notifications NotificationLog[]
+}
+
+model WorkerProfile {
+  id               String   @id @default(cuid())
+  userId           String   @unique
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  area             String
+  adultConfirmedAt DateTime
+  consentAt        DateTime
+  /// Cached counters, recomputed from claims by scoring.recomputeWorkerScore().
+  attendedCount    Int      @default(0)
+  noShowCount      Int      @default(0)
+  lateDropCount    Int      @default(0)
+  /// null until attended + noShow + lateDrop >= 3 ("New")
+  score            Float?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+/// One row per (logical) notification, used to make sends idempotent across job retries.
+model NotificationLog {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dedupeKey String   @unique
+  kind      String
+  claimId   String?
+  sentCount Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model Caterer {
+  id          String     @id @default(cuid())
+  name        String
+  area        String
+  district    String     @default("Kannur")
+  upiNote     String?
+  planStatus  PlanStatus @default(TRIAL)
+  planTier    PlanTier   @default(FOUNDING)
+  trialEndsAt DateTime
+  paidUntil   DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  members     Member[]
+  events      Event[]
+  payments    Payment[]
+}
+
+model Member {
+  id        String     @id @default(cuid())
+  catererId String
+  caterer   Caterer    @relation(fields: [catererId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      MemberRole
+  createdAt DateTime   @default(now())
+
+  @@unique([catererId, userId])
+  @@index([userId])
+}
+
+model Event {
+  id                   String      @id @default(cuid())
+  /// Short public code for /s/[code]; 6 chars, no ambiguous characters.
+  code                 String      @unique
+  catererId            String
+  caterer              Caterer     @relation(fields: [catererId], references: [id], onDelete: Cascade)
+  title                String
+  venueName            String
+  venueAddress         String?
+  mapsUrl              String?
+  venueLat             Float
+  venueLng             Float
+  reportAt             DateTime
+  endAt                DateTime
+  dressCode            String?
+  /// transport / drop-off arrangement
+  dropNote             String?
+  notes                String?
+  status               EventStatus @default(OPEN)
+  opensAt              DateTime    @default(now())
+  priorityMinScore     Float?
+  priorityWindowMins   Int?
+  reconfirmLeadHours   Int         @default(12)
+  reconfirmWindowHours Int         @default(3)
+  /// Incremented whenever timing changes; background jobs carry it and no-op if stale.
+  scheduleVersion      Int         @default(1)
+  /// Set when the reconfirmation round was sent (idempotency marker).
+  reconfirmSentAt      DateTime?
+  completedAt          DateTime?
+  cancelledAt          DateTime?
+  createdById          String
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
+  roles                Role[]
+  claims               Claim[]
+
+  @@index([catererId, reportAt])
+  @@index([status, reportAt])
+}
+
+model Role {
+  id         String  @id @default(cuid())
+  eventId    String
+  event      Event   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  /// "Server", "Counter", "Cleaning"
+  name       String
+  headcount  Int
+  /// rupees, display only
+  payPerHead Int
+  sortOrder  Int     @default(0)
+  claims     Claim[]
+
+  @@index([eventId])
+}
+
+model Claim {
+  id                String      @id @default(cuid())
+  eventId           String
+  event             Event       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  roleId            String
+  role              Role        @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  userId            String
+  user              User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status            ClaimStatus
+  confirmedAt       DateTime?
+  /// Set when promoted from the waitlist.
+  promotedAt        DateTime?
+  reconfirmDeadline DateTime?
+  reconfirmedAt     DateTime?
+  releasedAt        DateTime?
+  cancelledAt       DateTime?
+  /// true if this claim counts as a late drop for scoring (late cancel, "No", or released).
+  lateDrop          Boolean     @default(false)
+  checkedInAt       DateTime?
+  checkInLat        Float?
+  checkInLng        Float?
+  checkInDistanceM  Int?
+  /// no GPS / outside radius -> supervisor approves
+  checkInFlagged    Boolean     @default(false)
+  checkInReviewedAt DateTime?
+  /// true when a supervisor set CHECKED_IN / NO_SHOW by hand
+  markedManually    Boolean     @default(false)
+  markedById        String?
+  noShowAt          DateTime?
+  addedManually     Boolean     @default(false)
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  /// one role per person per event
+  @@unique([eventId, userId])
+  @@index([roleId, status, createdAt])
+  @@index([userId, status])
+  @@index([eventId, status])
+}
+
+model Payment {
+  id           String   @id @default(cuid())
+  catererId    String
+  caterer      Caterer  @relation(fields: [catererId], references: [id], onDelete: Cascade)
+  amount       Int
+  method       String   @default("UPI_MANUAL")
+  /// UPI ref no.
+  reference    String?
+  periodStart  DateTime
+  periodEnd    DateTime
+  recordedById String?
+  recordedAt   DateTime @default(now())
+
+  @@index([catererId])
+}

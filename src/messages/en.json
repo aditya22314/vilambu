@@ -1,0 +1,169 @@
+{
+  "common": {
+    "appName": "Vilambu",
+    "tagline": "Fill your serving crew from one WhatsApp link",
+    "loading": "Loading…",
+    "save": "Save",
+    "cancel": "Cancel",
+    "back": "Back",
+    "logout": "Log out",
+    "language": "Language",
+    "switchToEnglish": "English",
+    "switchToMalayalam": "മലയാളം",
+    "poweredBy": "Powered by Vilambu · Caterers: free 14-day trial",
+    "new": "New",
+    "privacy": "Privacy",
+    "terms": "Terms"
+  },
+  "status": {
+    "CONFIRMED": "Confirmed",
+    "WAITLISTED": "Waitlist",
+    "RECONFIRMED": "Coming",
+    "RELEASED": "Released",
+    "CANCELLED": "Cancelled",
+    "CHECKED_IN": "Arrived",
+    "NO_SHOW": "No-show",
+    "OPEN": "Open",
+    "CLOSED": "Closed",
+    "COMPLETED": "Completed",
+    "TRIAL": "Trial",
+    "ACTIVE": "Active",
+    "EXPIRED": "Expired"
+  },
+  "login": {
+    "title": "Log in",
+    "phone": "Mobile number",
+    "sendOtp": "Send OTP",
+    "otp": "OTP",
+    "verify": "Verify",
+    "devHint": "Dev mode: any number, OTP 000000"
+  },
+  "onboarding": {
+    "title": "About you",
+    "name": "Your name",
+    "area": "Area",
+    "adult": "I am 18 years or older",
+    "consent": "I agree to the privacy notice",
+    "submit": "Continue"
+  },
+  "shift": {
+    "report": "Report",
+    "ends": "Ends",
+    "venue": "Venue",
+    "dressCode": "Dress code",
+    "drop": "Drop-off",
+    "filled": "{filled} of {total} filled",
+    "pay": "₹{amount}",
+    "imIn": "I'm in",
+    "joinWaitlist": "Join waitlist",
+    "opensForEveryoneAt": "Opens for everyone at {time}",
+    "youAreIn": "You're in!",
+    "youAreWaitlisted": "You're on the waitlist (#{position})",
+    "loginToClaim": "Log in to claim"
+  },
+  "me": {
+    "title": "My shifts",
+    "upcoming": "Upcoming",
+    "past": "Past",
+    "score": "Reliability",
+    "enableNotifications": "Enable notifications",
+    "iosHint": "On iPhone: tap Share → Add to Home Screen, then open Vilambu from your home screen to get reminders.",
+    "deleteAccount": "Delete my account",
+    "deleteConfirm": "This removes your name and number and cancels your upcoming shifts. Continue?",
+    "reconfirmYes": "Yes, I'm coming",
+    "reconfirmNo": "No, I can't come",
+    "cancelShift": "Cancel my spot",
+    "arrived": "I've arrived",
+    "confirmBy": "Confirm by {time}",
+    "checkedIn": "You're checked in",
+    "checkedInFlagged": "Checked in — waiting for supervisor approval"
+  },
+  "caterer": {
+    "signupTitle": "Start your free 14-day trial",
+    "businessName": "Business name",
+    "events": "Events",
+    "newEvent": "New event",
+    "share": "Share",
+    "copy": "Copy",
+    "exportCsv": "Export CSV",
+    "remindOnWhatsApp": "Remind on WhatsApp",
+    "members": "Members",
+    "addSupervisor": "Add supervisor",
+    "billing": "Billing",
+    "trialEnds": "Trial ends {date}",
+    "planExpired": "Your plan has expired. Existing events keep working; pay to create new events.",
+    "payWithUpi": "Pay with UPI",
+    "sendScreenshot": "Send screenshot on WhatsApp"
+  },
+  "push": {
+    "reconfirm": {
+      "title": "Still coming?",
+      "body": "Still coming to {title} on {when}? Tap to confirm."
+    },
+    "released": {
+      "title": "Spot released",
+      "body": "Your spot for {title} was released because you didn't confirm."
+    },
+    "promotedConfirm": {
+      "title": "A spot opened for you",
+      "body": "{title} — confirm by {time}."
+    },
+    "promoted": {
+      "title": "You're in!",
+      "body": "A spot opened for you at {title} on {when}."
+    },
+    "eventCancelled": {
+      "title": "Event cancelled",
+      "body": "{title} on {when} has been cancelled."
+    },
+    "eventChanged": {
+      "title": "Event updated",
+      "body": "{title} is now on {when}. Please check the details."
+    }
+  },
+  "whatsapp": {
+    "shareHeader": "*{caterer}* needs staff",
+    "shareEvent": "{title}",
+    "shareDate": "Date: {date}",
+    "shareTimes": "Report: {report} · Ends: {end}",
+    "shareVenue": "Venue: {venue}",
+    "shareDress": "Dress: {dress}",
+    "shareDrop": "Drop-off: {drop}",
+    "shareRole": "• {name}: {count} needed — ₹{pay}",
+    "shareCta": "Tap to book your spot:",
+    "remind": "Hi {name}, are you still coming to {title} on {when}? Please confirm here: {url}",
+    "paymentScreenshot": "Hi, I paid ₹{amount} for Vilambu ({caterer}, ID {catererId}). Screenshot attached."
+  },
+  "errors": {
+    "UNAUTHENTICATED": "Please log in.",
+    "FORBIDDEN": "You don't have access to this.",
+    "NOT_FOUND": "Not found.",
+    "VALIDATION": "Please check the form.",
+    "NEEDS_ONBOARDING": "Please complete your profile first.",
+    "ALREADY_ONBOARDED": "Profile already completed.",
+    "EVENT_NOT_OPEN": "This event is not taking claims.",
+    "EVENT_NOT_STARTED_CLAIMS": "Claims have not opened yet.",
+    "EVENT_STARTED": "This shift has already started.",
+    "EVENT_FINISHED": "This event is over.",
+    "EVENT_LOCKED": "This event can no longer be changed.",
+    "PRIORITY_WINDOW": "Early access for high-score staff. Opens for everyone soon.",
+    "ALREADY_CLAIMED": "You already have a spot for this event.",
+    "ROLE_FULL": "This role is full.",
+    "INVALID_STATUS": "That action isn't possible right now.",
+    "RECONFIRM_DEADLINE_PASSED": "The time to confirm has passed.",
+    "CHECKIN_TOO_EARLY": "Check-in opens 1 hour before report time.",
+    "CHECKIN_CLOSED": "Check-in is closed.",
+    "CORRECTION_WINDOW_CLOSED": "Corrections are allowed only within 48 hours of the event.",
+    "HEADCOUNT_BELOW_CONFIRMED": "Headcount can't be lower than people already confirmed.",
+    "ROLE_HAS_CLAIMS": "This role already has claims and can't be removed.",
+    "PLAN_EXPIRED": "Your plan has expired. Pay to create new events.",
+    "ALREADY_MEMBER": "Already a member.",
+    "LAST_OWNER": "A caterer needs at least one owner.",
+    "SOLE_OWNER": "You are the only owner of a caterer. Contact support to close it first.",
+    "INVALID_PHONE": "Enter a valid 10-digit mobile number.",
+    "INVALID_OTP": "Wrong OTP.",
+    "AUTH_UNAVAILABLE": "Login is not available right now.",
+    "RATE_LIMITED": "Too many attempts. Try again later.",
+    "INTERNAL": "Something went wrong."
+  }
+}

@@ -1,36 +1,101 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Vilambu
 
-## Getting Started
+Mobile-first PWA for Kerala caterers to fill event serving crews from one WhatsApp link.
+Spec: [`VILAMBU_SPEC.md`](./VILAMBU_SPEC.md) · Agent hand-over log: [`docs/AGENT_LOG.md`](./docs/AGENT_LOG.md)
 
-First, run the development server:
+**Stack:** Next.js 16 (App Router, TypeScript strict) · Tailwind 4 + shadcn/ui · PostgreSQL + Prisma 7
+(driver adapter `pg`) · Inngest v4 · Web Push (`web-push`) · Firebase Phone Auth → own JWT cookie (`jose`) ·
+Zod 4 · next-intl (ml default, en) · Vitest.
+
+## Quick start (local)
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+# 1. Postgres 16 running locally with databases `vilambu` and `vilambu_test`
+sudo service postgresql start
+
+# 2. Install (runs `prisma generate` via postinstall)
+npm install
+
+# 3. Env — copy and fill. .env.local is already set up in this sandbox.
+cp .env.example .env.local   # set SESSION_SECRET (openssl rand -base64 32), AUTH_DEV_BYPASS=true
+
+# 4. Database
+npm run db:migrate           # apply migrations to DATABASE_URL
+npm run db:seed              # 1 caterer, 2 events, 60 workers, claims
+
+# 5. Run
+npm run dev                  # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Dev login (only when `AUTH_DEV_BYPASS=true` **and** `NODE_ENV !== "production"`): go to `/login`, any Indian
+mobile number, OTP `000000`. Seeded accounts:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Who        | Phone                   |
+| ---------- | ----------------------- |
+| Admin      | 9000000001              |
+| Owner      | 9000000002              |
+| Supervisor | 9000000003              |
+| Workers    | 9100000001 … 9100000060 |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### Background jobs (Inngest)
 
-## Learn More
+```bash
+npm run inngest:dev          # Inngest dev server → http://localhost:8288, syncs /api/inngest
+# and in .env.local: INNGEST_DEV=1, INNGEST_DISABLED= (empty)
+```
 
-To learn more about Next.js, take a look at the following resources:
+With `INNGEST_DISABLED=true` events are not sent; a 15-minute sweep cron (when Inngest runs) catches up anything
+missed, and all job steps are idempotent.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### Web Push
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+npm run vapid                # prints VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY
+```
 
-## Deploy on Vercel
+`NOTIFY_PROVIDER=console` logs notifications instead of sending them (default when VAPID keys are missing).
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Scripts
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+| Script                                                  | What                                                                                                                        |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev` / `build` / `start`                       | Next.js                                                                                                                     |
+| `npm run lint` · `npm run typecheck` · `npm run format` | ESLint · `tsc --noEmit` · Prettier                                                                                          |
+| `npm test`                                              | Vitest integration tests against `TEST_DATABASE_URL` (migrated automatically, truncated per test)                           |
+| `npm run db:migrate`                                    | Apply pending migrations (`_prisma_migrations` table, same as `prisma migrate deploy`)                                      |
+| `npm run db:migrate:create -- <name>`                   | Diff `prisma/migrations/schema.snapshot.prisma` → `schema.prisma`, write a new migration folder, update the snapshot, apply |
+| `npm run db:reset`                                      | Drop schema + re-apply all migrations                                                                                       |
+| `npm run db:seed`                                       | Seed dev data                                                                                                               |
+| `npm run db:generate`                                   | `prisma generate`                                                                                                           |
+| `npm run vapid`                                         | Generate VAPID keys                                                                                                         |
+
+> **Why `scripts/prisma-wasm.mjs`?** Prisma's native schema-engine binary is downloaded from
+> `binaries.prisma.sh`, which is blocked in our build sandbox. The script drives the official
+> `@prisma/schema-engine-wasm` instead and writes standard Prisma migration folders. Where internet is
+> available (Vercel/CI), `npx prisma migrate deploy` works on the same `prisma/migrations` folder.
+
+## Production (Vercel + Neon + Inngest Cloud)
+
+1. Set every variable from `.env.example` in Vercel (`AUTH_DEV_BYPASS=false`).
+2. Build command `npm run build` (postinstall generates the Prisma client). Run migrations with
+   `npx prisma migrate deploy` (or `npm run db:migrate`) against the Neon URL before/after deploy.
+3. Inngest Cloud: add the app URL `https://<domain>/api/inngest`, set `INNGEST_EVENT_KEY` and `INNGEST_SIGNING_KEY`.
+4. Firebase: enable Phone sign-in, add the Vercel domain to authorised domains, set `FIREBASE_ADMIN_*`.
+
+## Layout
+
+```
+prisma/              schema.prisma, migrations/, seed.ts
+scripts/             prisma-wasm.mjs (migrations), prisma-generate.mjs, generate-vapid.ts
+src/app/             routes (placeholder UI) + api/ (auth, push, inngest, CSV export, roster JSON)
+src/server/
+  services/          business rules (claims, events, checkin, scoring, billing, roster, caterers, users,
+                     account, export, whatsapp, notify, qr, shortcode, shared)
+  actions/           server actions ("use server"), all return ActionResult<T>
+  queries/           read models for pages (shift page, /me, roster, dashboard, settings, admin)
+  inngest/           client, events, handlers (testable), functions
+  auth/              JWT session cookie, verifiers (Firebase / dev bypass), firebase-admin
+src/lib/             validators (Zod), i18n, time (IST), geo, phone, constants
+src/messages/        ml.json, en.json
+tests/               Vitest suites + helpers (mock clock ctx, fixtures)
+```
