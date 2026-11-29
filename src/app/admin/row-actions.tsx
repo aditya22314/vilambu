@@ -1,70 +1,157 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useLocale, useTranslations } from "next-intl";
+import { CalendarPlus, IndianRupee, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { ActionButton } from "@/components/action-button";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Input, NativeSelect } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { formatDate } from "@/lib/time";
 import { extendTrialAction, recordPaymentAction } from "@/server/actions/admin";
 
-export function AdminRowActions({ catererId }: { catererId: string }) {
-  const [amount, setAmount] = useState("499");
-  const [reference, setReference] = useState("");
+function addMonths(d: Date, months: number) {
+  const x = new Date(d);
+  x.setMonth(x.getMonth() + months);
+  return x;
+}
+
+export function AdminRowActions({
+  catererId,
+  name,
+  tier,
+  paidUntil,
+  prices,
+}: {
+  catererId: string;
+  name: string;
+  tier: "FOUNDING" | "PRO";
+  paidUntil: string | null;
+  prices: { FOUNDING: number; PRO: number };
+}) {
+  const t = useTranslations("admin");
+  const te = useTranslations("errors");
+  const locale = useLocale();
+  const [open, setOpen] = useState(false);
+  const [planTier, setPlanTier] = useState(tier);
   const [months, setMonths] = useState("1");
+  const [amount, setAmount] = useState(String(prices[tier]));
+  const [reference, setReference] = useState("");
   const [pending, start] = useTransition();
+
   return (
-    <div className="flex flex-wrap gap-2 pt-2">
-      <Input
-        className="w-20"
-        value={amount}
-        onChange={(e) => setAmount(e.target.value)}
-        aria-label="amount"
-      />
-      <Input
-        className="w-28"
-        placeholder="UPI ref"
-        value={reference}
-        onChange={(e) => setReference(e.target.value)}
-      />
-      <Input
-        className="w-14"
-        value={months}
-        onChange={(e) => setMonths(e.target.value)}
-        aria-label="months"
-      />
-      <Button
-        size="sm"
-        disabled={pending}
-        onClick={() =>
-          start(async () => {
-            const end = new Date();
-            end.setMonth(end.getMonth() + Number(months || 1));
-            const r = await recordPaymentAction({
-              catererId,
-              amount: Number(amount),
-              reference,
-              periodEnd: end,
-            });
-            if (r.ok) toast.success("Payment recorded");
-            else toast.error(r.error);
-          })
-        }
-      >
-        Record payment
-      </Button>
-      <Button
+    <div className="flex flex-wrap gap-2">
+      <Sheet open={open} onOpenChange={setOpen}>
+        <SheetTrigger asChild>
+          <Button size="sm">
+            <IndianRupee aria-hidden />
+            {t("recordPayment")}
+          </Button>
+        </SheetTrigger>
+        <SheetContent side="bottom">
+          <SheetHeader>
+            <SheetTitle>{t("recordTitle", { name })}</SheetTitle>
+          </SheetHeader>
+          <form
+            className="grid gap-4 px-5 pb-5 sm:grid-cols-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              start(async () => {
+                const base = new Date(
+                  Math.max(Date.now(), paidUntil ? new Date(paidUntil).getTime() : 0),
+                );
+                const r = await recordPaymentAction({
+                  catererId,
+                  amount: Number(amount),
+                  reference: reference || null,
+                  periodEnd: addMonths(base, Number(months)),
+                  planTier,
+                });
+                if (!r.ok) return void toast.error(te(r.error));
+                toast.success(t("recordedToast"));
+                setOpen(false);
+                setReference("");
+              });
+            }}
+          >
+            <div className="space-y-1.5">
+              <Label htmlFor={`tier-${catererId}`}>{t("tier")}</Label>
+              <NativeSelect
+                id={`tier-${catererId}`}
+                value={planTier}
+                onChange={(e) => {
+                  const v = e.target.value as "FOUNDING" | "PRO";
+                  setPlanTier(v);
+                  setAmount(String(prices[v] * Number(months)));
+                }}
+              >
+                <option value="FOUNDING">FOUNDING · ₹{prices.FOUNDING}</option>
+                <option value="PRO">PRO · ₹{prices.PRO}</option>
+              </NativeSelect>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor={`months-${catererId}`}>{t("months")}</Label>
+              <NativeSelect
+                id={`months-${catererId}`}
+                value={months}
+                onChange={(e) => {
+                  setMonths(e.target.value);
+                  setAmount(String(prices[planTier] * Number(e.target.value)));
+                }}
+              >
+                {[1, 3, 6, 12].map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </NativeSelect>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor={`amount-${catererId}`}>{t("amount")}</Label>
+              <Input
+                id={`amount-${catererId}`}
+                inputMode="numeric"
+                className="tabular"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor={`ref-${catererId}`}>{t("reference")}</Label>
+              <Input
+                id={`ref-${catererId}`}
+                className="tabular"
+                value={reference}
+                maxLength={80}
+                onChange={(e) => setReference(e.target.value)}
+              />
+            </div>
+            <Button
+              type="submit"
+              size="lg"
+              className="sm:col-span-2"
+              disabled={pending || !Number(amount)}
+            >
+              {pending && <Loader2 className="animate-spin" aria-hidden />}
+              {t("record")}
+            </Button>
+          </form>
+        </SheetContent>
+      </Sheet>
+      <ActionButton
         size="sm"
         variant="outline"
-        disabled={pending}
-        onClick={() =>
-          start(async () => {
-            const r = await extendTrialAction({ catererId, days: 7 });
-            if (r.ok) toast.success("Trial +7 days");
-            else toast.error(r.error);
-          })
-        }
+        action={extendTrialAction.bind(null, { catererId, days: 7 })}
+        onSuccess={(d) => {
+          const until = (d as { trialEndsAt: string | Date }).trialEndsAt;
+          toast.success(t("extendedToast", { date: formatDate(new Date(until), locale) }));
+        }}
       >
-        Trial +7d
-      </Button>
+        <CalendarPlus aria-hidden />
+        {t("extendDays", { days: 7 })}
+      </ActionButton>
     </div>
   );
 }

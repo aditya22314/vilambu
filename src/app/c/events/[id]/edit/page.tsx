@@ -1,10 +1,20 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { getTranslations } from "next-intl/server";
+import { Ban } from "lucide-react";
+import { PageHeader } from "@/components/page-header";
 import { prisma } from "@/server/db";
 import { requireUserOrRedirect } from "@/server/auth/session";
 import { assertEventAccess } from "@/server/services/shared";
 import { RULES } from "@/server/config";
-import { toIstLocalInput } from "@/lib/time";
 import { EventForm } from "../../../_components/event-form";
+import { editEventInitial } from "../../../_components/event-initial";
+import { CancelEventButton } from "../../../_components/cancel-event-button";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("eventForm");
+  return { title: t("editTitle") };
+}
 
 export default async function EditEventPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -13,43 +23,38 @@ export default async function EditEventPage({ params }: { params: Promise<{ id: 
     () => null,
   );
   if (!event) notFound();
+  const t = await getTranslations();
   const roles = await prisma.role.findMany({
     where: { eventId: id },
     orderBy: { sortOrder: "asc" },
+    select: { id: true, name: true, headcount: true, payPerHead: true },
   });
+  const now = new Date();
+  const locked = event.status === "CANCELLED" || event.status === "COMPLETED" || now >= event.endAt;
+  const back = { href: `/c/events/${event.id}`, label: event.title };
+
   return (
-    <main className="space-y-4">
-      <h1 className="text-xl font-semibold">{event.title}</h1>
-      <EventForm
-        catererId={event.catererId}
-        eventId={event.id}
-        passthrough={{
-          venueAddress: event.venueAddress,
-          mapsUrl: event.mapsUrl,
-          notes: event.notes,
-          opensAt: event.opensAt.toISOString(),
-          priorityMinScore: event.priorityMinScore,
-          priorityWindowMins: event.priorityWindowMins,
-          reconfirmLeadHours: event.reconfirmLeadHours,
-          reconfirmWindowHours: event.reconfirmWindowHours,
-        }}
-        initial={{
-          title: event.title,
-          venueName: event.venueName,
-          venueLat: event.venueLat,
-          venueLng: event.venueLng,
-          reportAtLocal: toIstLocalInput(event.reportAt),
-          endAtLocal: toIstLocalInput(event.endAt),
-          dressCode: event.dressCode,
-          dropNote: event.dropNote,
-          roles: roles.map((r) => ({
-            id: r.id,
-            name: r.name,
-            headcount: r.headcount,
-            payPerHead: r.payPerHead,
-          })),
-        }}
-      />
-    </main>
+    <div className="mx-auto max-w-3xl">
+      <PageHeader back={back} title={t("eventForm.editTitle")} description={event.title} />
+      {locked ? (
+        <p className="border-bad/30 bg-bad-soft text-bad flex items-center gap-2 rounded-2xl border p-4 font-semibold">
+          <Ban className="size-5" aria-hidden />
+          {t("errors.EVENT_LOCKED")}
+        </p>
+      ) : (
+        <>
+          <EventForm
+            catererId={event.catererId}
+            eventId={event.id}
+            initial={editEventInitial(event, roles, now)}
+          />
+          <section className="border-bad/30 mt-10 space-y-3 rounded-2xl border border-dashed p-5">
+            <h2 className="text-bad text-lg font-semibold">{t("eventForm.dangerZone")}</h2>
+            <p className="text-muted-foreground text-[0.95rem]">{t("eventForm.dangerBody")}</p>
+            <CancelEventButton eventId={event.id} title={event.title} />
+          </section>
+        </>
+      )}
+    </div>
   );
 }

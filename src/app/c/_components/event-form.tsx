@@ -1,137 +1,742 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { useFieldArray, useForm, useWatch, type FieldPath } from "react-hook-form";
+import {
+  Bus,
+  CalendarClock,
+  ChevronDown,
+  Loader2,
+  MapPin,
+  Plus,
+  Settings2,
+  Trash2,
+  Users,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Input, NativeSelect, Textarea } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { cn } from "@/lib/utils";
 import { createEventAction, updateEventAction } from "@/server/actions/caterer";
 import type { EventFormValues } from "@/lib/validators/event";
+import { coordsFromMapsUrl, VenuePicker } from "./venue-picker";
 
-/**
- * Minimal event form (placeholder). Design agent: replace with RHF + Leaflet pin picker +
- * priority-window toggle. Dates are sent as IST datetime-local strings (server parses them).
- */
-export function EventForm(props: {
+export interface EventFormInitial {
+  title: string;
+  date: string; // YYYY-MM-DD (IST)
+  reportTime: string; // HH:mm
+  endTime: string; // HH:mm
+  venueName: string;
+  venueAddress: string;
+  mapsUrl: string;
+  venueLat: number;
+  venueLng: number;
+  dressCode: string;
+  dropNote: string;
+  notes: string;
+  roles: { id?: string; name: string; headcount: number; payPerHead: number }[];
+  priorityMinScore: number | null;
+  priorityWindowMins: number | null;
+  /** IST "YYYY-MM-DDTHH:mm" if bookings open later than "now". */
+  opensAtLocal: string | null;
+  opensAtIsFuture: boolean;
+  reconfirmLeadHours: number;
+  reconfirmWindowHours: number;
+}
+
+interface FormState {
+  title: string;
+  date: string;
+  reportTime: string;
+  endTime: string;
+  venueName: string;
+  venueAddress: string;
+  mapsUrl: string;
+  venueLat: string;
+  venueLng: string;
+  dressCode: string;
+  dropNote: string;
+  notes: string;
+  roles: { id?: string; name: string; headcount: number; payPerHead: number }[];
+  priorityOn: boolean;
+  priorityMinScore: string;
+  priorityWindowMins: string;
+  opensMode: "now" | "later";
+  opensAt: string;
+  reconfirmLeadHours: string;
+  reconfirmWindowHours: string;
+}
+
+const KNOWN_CODES = [
+  "END_BEFORE_REPORT",
+  "TOO_LONG",
+  "PRIORITY_BOTH_OR_NONE",
+  "WINDOW_GTE_LEAD",
+  "DUPLICATE_ROLE",
+] as const;
+
+/** Server field path → form field. */
+function mapField(key: string): FieldPath<FormState> | "rolesRoot" | null {
+  if (key === "reportAt") return "reportTime";
+  if (key === "endAt") return "endTime";
+  if (key === "roles") return "rolesRoot";
+  if (key === "priorityMinScore" || key === "priorityWindowMins") return "priorityWindowMins";
+  if (key === "opensAt") return "opensAt";
+  if (/^roles\.\d+\.(name|headcount|payPerHead)$/.test(key)) return key as FieldPath<FormState>;
+  const direct = [
+    "title",
+    "venueName",
+    "venueAddress",
+    "mapsUrl",
+    "venueLat",
+    "venueLng",
+    "dressCode",
+    "dropNote",
+    "notes",
+    "reconfirmLeadHours",
+    "reconfirmWindowHours",
+  ];
+  return direct.includes(key) ? (key as FieldPath<FormState>) : null;
+}
+
+function addDay(ymd: string): string {
+  const [y, m, d] = ymd.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + 1));
+  return dt.toISOString().slice(0, 10);
+}
+
+export function EventForm({
+  catererId,
+  eventId,
+  initial,
+}: {
   catererId: string;
   eventId?: string;
-  initial?: Partial<EventFormValues> & { reportAtLocal?: string; endAtLocal?: string };
-  /** Fields this placeholder form doesn't edit but must keep on update. */
-  passthrough?: Partial<EventFormValues>;
+  initial: EventFormInitial;
 }) {
   const t = useTranslations();
   const router = useRouter();
   const [pending, start] = useTransition();
-  const i = props.initial ?? {};
-  const [v, setV] = useState({
-    title: (i.title as string) ?? "",
-    venueName: (i.venueName as string) ?? "",
-    venueLat: String(i.venueLat ?? "11.8745"),
-    venueLng: String(i.venueLng ?? "75.3704"),
-    reportAt: i.reportAtLocal ?? "",
-    endAt: i.endAtLocal ?? "",
-    dressCode: (i.dressCode as string) ?? "",
-    dropNote: (i.dropNote as string) ?? "",
-  });
-  const [roles, setRoles] = useState(
-    (i.roles as
-      { id?: string; name: string; headcount: number; payPerHead: number }[] | undefined) ?? [
-      { name: "Server", headcount: 20, payPerHead: 600 },
-    ],
+  const [rolesError, setRolesError] = useState<string | null>(null);
+  const [mapsHint, setMapsHint] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(
+    Boolean(initial.priorityMinScore) || initial.opensAtIsFuture,
   );
-  const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement>) =>
-    setV({ ...v, [k]: e.target.value });
+
+  const form = useForm<FormState>({
+    defaultValues: {
+      title: initial.title,
+      date: initial.date,
+      reportTime: initial.reportTime,
+      endTime: initial.endTime,
+      venueName: initial.venueName,
+      venueAddress: initial.venueAddress,
+      mapsUrl: initial.mapsUrl,
+      venueLat: String(initial.venueLat),
+      venueLng: String(initial.venueLng),
+      dressCode: initial.dressCode,
+      dropNote: initial.dropNote,
+      notes: initial.notes,
+      roles: initial.roles,
+      priorityOn: initial.priorityMinScore != null,
+      priorityMinScore: String(initial.priorityMinScore ?? 0.9),
+      priorityWindowMins: String(initial.priorityWindowMins ?? 30),
+      opensMode: initial.opensAtIsFuture ? "later" : "now",
+      opensAt: initial.opensAtLocal ?? "",
+      reconfirmLeadHours: String(initial.reconfirmLeadHours),
+      reconfirmWindowHours: String(initial.reconfirmWindowHours),
+    },
+    mode: "onTouched",
+  });
+  const { register, control, setValue, setError, formState, handleSubmit } = form;
+  const errors = formState.errors;
+  const roles = useFieldArray({ control, name: "roles" });
+  const w = useWatch({ control });
+  const lat = Number(w.venueLat);
+  const lng = Number(w.venueLng);
+  const endsNextDay = Boolean(w.reportTime && w.endTime && w.endTime <= w.reportTime);
+  const totals = useMemo(() => {
+    const rs = w.roles ?? [];
+    return {
+      count: rs.reduce((s, r) => s + (Number(r?.headcount) || 0), 0),
+      amount: rs.reduce(
+        (s, r) => s + (Number(r?.headcount) || 0) * (Number(r?.payPerHead) || 0),
+        0,
+      ),
+    };
+  }, [w.roles]);
+  const suggestions = t("eventForm.roleSuggestions").split(",");
+
+  const err = (name: FieldPath<FormState>) => {
+    const parts = name.split(".");
+    let cur: unknown = errors;
+    for (const p of parts) cur = (cur as Record<string, unknown> | undefined)?.[p];
+    return (cur as { message?: string } | undefined)?.message;
+  };
+  const required = { required: t("eventForm.required") };
+
+  const onSubmit = handleSubmit((v) => {
+    setRolesError(null);
+    const reportAt = `${v.date}T${v.reportTime}`;
+    const endAt = `${endsNextDay ? addDay(v.date) : v.date}T${v.endTime}`;
+    let opensAt: string | null = null;
+    if (v.opensMode === "later" && v.opensAt) opensAt = v.opensAt;
+    else if (eventId && initial.opensAtIsFuture) opensAt = new Date().toISOString();
+    const data: EventFormValues = {
+      title: v.title,
+      venueName: v.venueName,
+      venueAddress: v.venueAddress || null,
+      mapsUrl: v.mapsUrl || null,
+      venueLat: Number(v.venueLat),
+      venueLng: Number(v.venueLng),
+      reportAt,
+      endAt,
+      dressCode: v.dressCode || null,
+      dropNote: v.dropNote || null,
+      notes: v.notes || null,
+      opensAt,
+      priorityMinScore: v.priorityOn ? Number(v.priorityMinScore) : null,
+      priorityWindowMins: v.priorityOn ? Number(v.priorityWindowMins) : null,
+      reconfirmLeadHours: Number(v.reconfirmLeadHours),
+      reconfirmWindowHours: Number(v.reconfirmWindowHours),
+      roles: v.roles.map((r) => ({
+        ...(r.id ? { id: r.id } : {}),
+        name: r.name,
+        headcount: Number(r.headcount),
+        payPerHead: Number(r.payPerHead),
+      })),
+    };
+    start(async () => {
+      const r = eventId
+        ? await updateEventAction({ eventId, data })
+        : await createEventAction({ catererId, data });
+      if (!r.ok) {
+        if (r.fieldErrors) {
+          for (const [key, codes] of Object.entries(r.fieldErrors)) {
+            const field = mapField(key);
+            const code = codes[0];
+            const msg = (KNOWN_CODES as readonly string[]).includes(code)
+              ? t(`eventForm.${code as (typeof KNOWN_CODES)[number]}`)
+              : t("eventForm.invalid");
+            if (field === "rolesRoot") setRolesError(msg);
+            else if (field) setError(field, { type: "server", message: msg });
+            if (
+              field === "priorityWindowMins" ||
+              field === "opensAt" ||
+              field?.startsWith("reconfirm")
+            ) {
+              setMoreOpen(true);
+            }
+          }
+          toast.error(t("eventForm.fixErrors"));
+        } else {
+          toast.error(t(`errors.${r.error}`));
+        }
+        return;
+      }
+      toast.success(eventId ? t("eventForm.savedToast") : t("eventForm.createdToast"));
+      router.push(`/c/events/${r.data.eventId}${eventId ? "" : "?share=1"}`);
+    });
+  });
 
   return (
-    <form
-      className="space-y-3"
-      onSubmit={(e) => {
-        e.preventDefault();
-        start(async () => {
-          const data: EventFormValues = {
-            ...props.passthrough,
-            ...v,
-            venueLat: Number(v.venueLat),
-            venueLng: Number(v.venueLng),
-            roles,
-          };
-          const r = props.eventId
-            ? await updateEventAction({ eventId: props.eventId, data })
-            : await createEventAction({ catererId: props.catererId, data });
-          if (!r.ok) {
-            toast.error(
-              t(`errors.${r.error}`) +
-                (r.fieldErrors ? ` (${Object.keys(r.fieldErrors).join(", ")})` : ""),
-            );
-            return;
-          }
-          router.push(`/c/events/${r.data.eventId}`);
-        });
-      }}
-    >
-      {(
-        [
-          ["title", "text"],
-          ["venueName", "text"],
-          ["venueLat", "text"],
-          ["venueLng", "text"],
-          ["reportAt", "datetime-local"],
-          ["endAt", "datetime-local"],
-          ["dressCode", "text"],
-          ["dropNote", "text"],
-        ] as const
-      ).map(([k, type]) => (
-        <div key={k} className="space-y-1">
-          <Label htmlFor={k}>{k}</Label>
-          <Input id={k} type={type} value={v[k]} onChange={set(k)} />
+    <form onSubmit={onSubmit} noValidate className="space-y-5 pb-24 sm:pb-0">
+      {/* When */}
+      <FormSection icon={CalendarClock} title={t("eventForm.sectionWhen")}>
+        <Field label={t("eventForm.title")} error={err("title")} htmlFor="title">
+          <Input
+            id="title"
+            placeholder={t("eventForm.titlePlaceholder")}
+            maxLength={120}
+            aria-invalid={!!err("title") || undefined}
+            {...register("title", {
+              ...required,
+              minLength: { value: 2, message: t("eventForm.required") },
+            })}
+          />
+        </Field>
+        <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-3">
+          <Field
+            label={t("eventForm.date")}
+            error={err("date")}
+            htmlFor="date"
+            className="col-span-2 sm:col-span-1"
+          >
+            <Input
+              id="date"
+              type="date"
+              aria-invalid={!!err("date") || undefined}
+              {...register("date", required)}
+            />
+          </Field>
+          <Field label={t("eventForm.reportTime")} error={err("reportTime")} htmlFor="reportTime">
+            <Input
+              id="reportTime"
+              type="time"
+              aria-invalid={!!err("reportTime") || undefined}
+              {...register("reportTime", required)}
+            />
+          </Field>
+          <Field label={t("eventForm.endTime")} error={err("endTime")} htmlFor="endTime">
+            <Input
+              id="endTime"
+              type="time"
+              aria-invalid={!!err("endTime") || undefined}
+              {...register("endTime", required)}
+            />
+          </Field>
         </div>
-      ))}
-      <div className="space-y-2">
-        {roles.map((r, idx) => (
-          <div key={idx} className="grid grid-cols-3 gap-2">
-            <Input
-              value={r.name}
-              onChange={(e) =>
-                setRoles(roles.map((x, j) => (j === idx ? { ...x, name: e.target.value } : x)))
-              }
-            />
-            <Input
-              type="number"
-              value={r.headcount}
-              onChange={(e) =>
-                setRoles(
-                  roles.map((x, j) =>
-                    j === idx ? { ...x, headcount: Number(e.target.value) } : x,
-                  ),
-                )
-              }
-            />
-            <Input
-              type="number"
-              value={r.payPerHead}
-              onChange={(e) =>
-                setRoles(
-                  roles.map((x, j) =>
-                    j === idx ? { ...x, payPerHead: Number(e.target.value) } : x,
-                  ),
-                )
-              }
-            />
-          </div>
-        ))}
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => setRoles([...roles, { name: "", headcount: 1, payPerHead: 600 }])}
+        {endsNextDay && (
+          <p className="text-wait bg-wait-soft w-fit rounded-lg px-2.5 py-1 text-sm font-semibold">
+            {t("eventForm.endsNextDay")}
+          </p>
+        )}
+      </FormSection>
+
+      {/* Where */}
+      <FormSection icon={MapPin} title={t("eventForm.sectionWhere")}>
+        <Field label={t("eventForm.venueName")} error={err("venueName")} htmlFor="venueName">
+          <Input
+            id="venueName"
+            placeholder={t("eventForm.venueNamePlaceholder")}
+            maxLength={120}
+            aria-invalid={!!err("venueName") || undefined}
+            {...register("venueName", {
+              ...required,
+              minLength: { value: 2, message: t("eventForm.required") },
+            })}
+          />
+        </Field>
+        <Field
+          label={t("eventForm.venueAddress")}
+          optional
+          htmlFor="venueAddress"
+          error={err("venueAddress")}
         >
-          + role
+          <Input id="venueAddress" maxLength={300} {...register("venueAddress")} />
+        </Field>
+        <Field
+          label={t("eventForm.mapsUrl")}
+          optional
+          htmlFor="mapsUrl"
+          hint={mapsHint ? t("eventForm.mapsUrlFound") : t("eventForm.mapsUrlHint")}
+          hintTone={mapsHint ? "ok" : undefined}
+          error={err("mapsUrl")}
+        >
+          <Input
+            id="mapsUrl"
+            type="url"
+            inputMode="url"
+            placeholder="https://maps.google.com/…"
+            aria-invalid={!!err("mapsUrl") || undefined}
+            {...register("mapsUrl", {
+              onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+                const c = coordsFromMapsUrl(e.target.value);
+                setMapsHint(Boolean(c));
+                if (c) {
+                  setValue("venueLat", String(c.lat), { shouldDirty: true });
+                  setValue("venueLng", String(c.lng), { shouldDirty: true });
+                }
+              },
+            })}
+          />
+        </Field>
+        <div className="space-y-2">
+          <p className="text-[0.95rem] font-semibold">{t("eventForm.pin")}</p>
+          <p className="text-muted-foreground -mt-1 text-sm">{t("eventForm.pinHint")}</p>
+          <VenuePicker
+            lat={lat}
+            lng={lng}
+            onChange={(la, ln) => {
+              setValue("venueLat", String(la), { shouldDirty: true, shouldValidate: true });
+              setValue("venueLng", String(ln), { shouldDirty: true, shouldValidate: true });
+            }}
+          />
+          <div className="grid grid-cols-2 gap-3">
+            <Field label={t("eventForm.lat")} error={err("venueLat")} htmlFor="venueLat">
+              <Input
+                id="venueLat"
+                inputMode="decimal"
+                className="tabular"
+                aria-invalid={!!err("venueLat") || undefined}
+                {...register("venueLat", {
+                  ...required,
+                  validate: (v) =>
+                    (Number.isFinite(Number(v)) && Math.abs(Number(v)) <= 90) ||
+                    t("eventForm.invalid"),
+                })}
+              />
+            </Field>
+            <Field label={t("eventForm.lng")} error={err("venueLng")} htmlFor="venueLng">
+              <Input
+                id="venueLng"
+                inputMode="decimal"
+                className="tabular"
+                aria-invalid={!!err("venueLng") || undefined}
+                {...register("venueLng", {
+                  ...required,
+                  validate: (v) =>
+                    (Number.isFinite(Number(v)) && Math.abs(Number(v)) <= 180) ||
+                    t("eventForm.invalid"),
+                })}
+              />
+            </Field>
+          </div>
+        </div>
+      </FormSection>
+
+      {/* Roles */}
+      <FormSection icon={Users} title={t("eventForm.sectionRoles")}>
+        <datalist id="role-suggestions">
+          {suggestions.map((s) => (
+            <option key={s} value={s} />
+          ))}
+        </datalist>
+        <ul className="space-y-3">
+          {roles.fields.map((f, i) => (
+            <li key={f.id} className="bg-paper rounded-2xl border p-3">
+              <div className="grid grid-cols-[1fr_auto] gap-x-2 gap-y-3 sm:grid-cols-[1.6fr_1fr_1fr_auto] sm:items-end">
+                <Field
+                  label={t("eventForm.roleName")}
+                  htmlFor={`roles.${i}.name`}
+                  error={err(`roles.${i}.name`)}
+                  className="col-span-1 sm:col-span-1"
+                >
+                  <Input
+                    id={`roles.${i}.name`}
+                    list="role-suggestions"
+                    placeholder={t("eventForm.roleNamePlaceholder")}
+                    maxLength={40}
+                    aria-invalid={!!err(`roles.${i}.name`) || undefined}
+                    {...register(`roles.${i}.name`, required)}
+                  />
+                </Field>
+                <div className="col-start-2 row-start-1 self-end sm:col-start-4">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={t("eventForm.removeRole")}
+                    disabled={roles.fields.length === 1}
+                    onClick={() => roles.remove(i)}
+                    className="text-bad hover:bg-bad-soft hover:text-bad"
+                  >
+                    <Trash2 aria-hidden />
+                  </Button>
+                </div>
+                <div className="col-span-2 grid grid-cols-2 gap-2 sm:col-span-2 sm:col-start-2 sm:row-start-1">
+                  <Field
+                    label={t("eventForm.headcount")}
+                    htmlFor={`roles.${i}.headcount`}
+                    error={err(`roles.${i}.headcount`)}
+                  >
+                    <Input
+                      id={`roles.${i}.headcount`}
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={500}
+                      className="tabular"
+                      aria-invalid={!!err(`roles.${i}.headcount`) || undefined}
+                      {...register(`roles.${i}.headcount`, {
+                        ...required,
+                        min: { value: 1, message: t("eventForm.invalid") },
+                        max: { value: 500, message: t("eventForm.invalid") },
+                      })}
+                    />
+                  </Field>
+                  <Field
+                    label={t("eventForm.payPerHead")}
+                    htmlFor={`roles.${i}.payPerHead`}
+                    error={err(`roles.${i}.payPerHead`)}
+                  >
+                    <Input
+                      id={`roles.${i}.payPerHead`}
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      step={10}
+                      className="tabular"
+                      aria-invalid={!!err(`roles.${i}.payPerHead`) || undefined}
+                      {...register(`roles.${i}.payPerHead`, {
+                        ...required,
+                        min: { value: 0, message: t("eventForm.invalid") },
+                      })}
+                    />
+                  </Field>
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+        {rolesError && <p className="text-bad text-sm font-semibold">{rolesError}</p>}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={roles.fields.length >= 10}
+            onClick={() => roles.append({ name: "", headcount: 5, payPerHead: 600 })}
+          >
+            <Plus aria-hidden />
+            {t("eventForm.addRole")}
+          </Button>
+          <p className="tabular text-sm font-semibold">
+            {t("eventForm.totals", {
+              count: totals.count,
+              amount: totals.amount.toLocaleString("en-IN"),
+            })}
+          </p>
+        </div>
+      </FormSection>
+
+      {/* Info for staff */}
+      <FormSection icon={Bus} title={t("eventForm.sectionInfo")}>
+        <Field
+          label={t("eventForm.dropNote")}
+          htmlFor="dropNote"
+          hint={t("eventForm.dropNoteHint")}
+          optional
+          error={err("dropNote")}
+        >
+          <Input
+            id="dropNote"
+            placeholder={t("eventForm.dropNotePlaceholder")}
+            maxLength={300}
+            {...register("dropNote")}
+          />
+        </Field>
+        <Field
+          label={t("eventForm.dressCode")}
+          htmlFor="dressCode"
+          optional
+          error={err("dressCode")}
+        >
+          <Input
+            id="dressCode"
+            placeholder={t("eventForm.dressCodePlaceholder")}
+            maxLength={200}
+            {...register("dressCode")}
+          />
+        </Field>
+        <Field label={t("eventForm.notes")} htmlFor="notes" optional error={err("notes")}>
+          <Textarea
+            id="notes"
+            rows={3}
+            placeholder={t("eventForm.notesPlaceholder")}
+            maxLength={1000}
+            {...register("notes")}
+          />
+        </Field>
+      </FormSection>
+
+      {/* More options */}
+      <section className="bg-card rounded-2xl border shadow-[var(--shadow-card)]">
+        <button
+          type="button"
+          className="flex min-h-14 w-full items-center gap-3 px-5 py-3 text-left"
+          aria-expanded={moreOpen}
+          onClick={() => setMoreOpen((o) => !o)}
+        >
+          <Settings2 className="text-primary size-5" aria-hidden />
+          <span className="font-display flex-1 text-lg font-semibold">
+            {t("eventForm.sectionMore")}
+          </span>
+          <ChevronDown
+            className={cn("size-5 transition-transform", moreOpen && "rotate-180")}
+            aria-hidden
+          />
+        </button>
+        <div className={cn("space-y-5 border-t px-5 pt-4 pb-5", !moreOpen && "hidden")}>
+          <div className="space-y-3">
+            <label className="flex cursor-pointer items-start justify-between gap-4">
+              <span>
+                <span className="block font-semibold">{t("eventForm.priorityToggle")}</span>
+                <span className="text-muted-foreground block text-sm">
+                  {t("eventForm.priorityHint")}
+                </span>
+              </span>
+              <Switch
+                checked={Boolean(w.priorityOn)}
+                onCheckedChange={(v) => setValue("priorityOn", v, { shouldDirty: true })}
+                aria-label={t("eventForm.priorityToggle")}
+              />
+            </label>
+            {w.priorityOn && (
+              <div className="grid grid-cols-2 gap-3">
+                <Field label={t("eventForm.priorityMinScore")} htmlFor="priorityMinScore">
+                  <NativeSelect id="priorityMinScore" {...register("priorityMinScore")}>
+                    {["0.8", "0.85", "0.9", "0.95"].map((s) => (
+                      <option key={s} value={s}>
+                        {Math.round(Number(s) * 100)}%
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </Field>
+                <Field
+                  label={t("eventForm.priorityWindow")}
+                  htmlFor="priorityWindowMins"
+                  error={err("priorityWindowMins")}
+                >
+                  <NativeSelect id="priorityWindowMins" {...register("priorityWindowMins")}>
+                    {["15", "30", "60", "120"].map((m) => (
+                      <option key={m} value={m}>
+                        {t("eventForm.minutes", { count: m })}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </Field>
+              </div>
+            )}
+          </div>
+
+          <fieldset className="space-y-2">
+            <legend className="mb-2 font-semibold">{t("eventForm.opensAt")}</legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {(["now", "later"] as const).map((mode) => (
+                <label
+                  key={mode}
+                  className={cn(
+                    "flex min-h-12 cursor-pointer items-center gap-2 rounded-xl border px-3 font-medium",
+                    w.opensMode === mode ? "border-primary bg-leaf-soft border-2" : "bg-card",
+                  )}
+                >
+                  <input
+                    type="radio"
+                    value={mode}
+                    className="size-4 accent-[var(--primary)]"
+                    {...register("opensMode")}
+                  />
+                  {mode === "now" ? t("eventForm.opensNow") : t("eventForm.opensLater")}
+                </label>
+              ))}
+            </div>
+            {w.opensMode === "later" && (
+              <Field label={t("eventForm.opensAt")} htmlFor="opensAt" error={err("opensAt")}>
+                <Input id="opensAt" type="datetime-local" {...register("opensAt", required)} />
+              </Field>
+            )}
+          </fieldset>
+
+          <div className="grid grid-cols-2 gap-3">
+            <Field
+              label={t("eventForm.reconfirmLead")}
+              htmlFor="reconfirmLeadHours"
+              error={err("reconfirmLeadHours")}
+            >
+              <NativeSelect id="reconfirmLeadHours" {...register("reconfirmLeadHours")}>
+                {[6, 8, 12, 18, 24, 36, 48].map((h) => (
+                  <option key={h} value={h}>
+                    {t("eventForm.reconfirmLeadValue", { count: h })}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Field>
+            <Field
+              label={t("eventForm.reconfirmWindow")}
+              htmlFor="reconfirmWindowHours"
+              error={err("reconfirmWindowHours")}
+            >
+              <NativeSelect id="reconfirmWindowHours" {...register("reconfirmWindowHours")}>
+                {[1, 2, 3, 4, 6].map((h) => (
+                  <option key={h} value={h}>
+                    {t("eventForm.hours", { count: h })}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Field>
+          </div>
+        </div>
+      </section>
+
+      {eventId && <p className="text-muted-foreground text-sm">{t("eventForm.editNote")}</p>}
+
+      {/* Sticky submit on mobile */}
+      <div className="bg-background/95 safe-bottom fixed inset-x-0 bottom-0 z-30 border-t px-4 pt-3 backdrop-blur sm:static sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
+        <Button
+          type="submit"
+          size="lg"
+          className="mx-auto flex w-full max-w-lg sm:mx-0 sm:w-auto"
+          disabled={pending}
+        >
+          {pending && <Loader2 className="animate-spin" aria-hidden />}
+          {pending
+            ? t("common.saving")
+            : eventId
+              ? t("eventForm.submitSave")
+              : t("eventForm.submitCreate")}
         </Button>
       </div>
-      <Button type="submit" className="w-full" disabled={pending}>
-        {t("common.save")}
-      </Button>
     </form>
+  );
+}
+
+function FormSection({
+  icon: Icon,
+  title,
+  children,
+}: {
+  icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="bg-card space-y-4 rounded-2xl border p-5 shadow-[var(--shadow-card)]">
+      <h2 className="flex items-center gap-2 text-lg font-semibold">
+        <Icon className="text-primary size-5" aria-hidden />
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+function Field({
+  label,
+  htmlFor,
+  error,
+  hint,
+  hintTone,
+  optional,
+  className,
+  children,
+}: {
+  label: string;
+  htmlFor: string;
+  error?: string;
+  hint?: string;
+  hintTone?: "ok";
+  optional?: boolean;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const t = useTranslations("common");
+  return (
+    <div className={cn("space-y-1.5", className)}>
+      <Label htmlFor={htmlFor}>
+        {label}
+        {optional && (
+          <span className="text-muted-foreground text-xs font-medium">({t("optional")})</span>
+        )}
+      </Label>
+      {children}
+      {error ? (
+        <p className="text-bad text-sm font-semibold" role="alert">
+          {error}
+        </p>
+      ) : hint ? (
+        <p
+          className={cn(
+            "text-sm",
+            hintTone === "ok" ? "text-ok font-semibold" : "text-muted-foreground",
+          )}
+        >
+          {hint}
+        </p>
+      ) : null}
+    </div>
   );
 }

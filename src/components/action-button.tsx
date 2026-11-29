@@ -1,47 +1,101 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import type { ActionResult } from "@/server/actions/result";
 
+export interface ConfirmSpec {
+  title: string;
+  description?: React.ReactNode;
+  confirmLabel: string;
+  destructive?: boolean;
+}
+
+type ButtonProps = Omit<React.ComponentProps<typeof Button>, "onClick" | "action">;
+
 /**
- * Calls a (bound) server action and toasts translated errors. Placeholder for the design agent.
- *   <ActionButton action={cancelClaimAction.bind(null, { claimId })}>Cancel</ActionButton>
+ * Runs a (bound) server action with a pending spinner, optional confirm dialog, and toasts.
+ *   <ActionButton action={cancelClaimAction.bind(null, { claimId })} successMessage="…">…</ActionButton>
+ * Server actions already call refresh() on success, so the page re-renders by itself.
  */
 export function ActionButton({
   action,
   children,
   confirm,
   successMessage,
-  variant,
-  className,
-}: {
+  onSuccess,
+  ...buttonProps
+}: ButtonProps & {
   action: () => Promise<ActionResult<unknown>>;
-  children: React.ReactNode;
-  confirm?: string;
+  confirm?: ConfirmSpec;
   successMessage?: string;
-  variant?: React.ComponentProps<typeof Button>["variant"];
-  className?: string;
+  onSuccess?: (data: unknown) => void;
 }) {
-  const t = useTranslations("errors");
+  const t = useTranslations();
   const [pending, start] = useTransition();
+  const [open, setOpen] = useState(false);
+
+  const run = () =>
+    start(async () => {
+      const r = await action();
+      setOpen(false);
+      if (!r.ok) {
+        toast.error(t(`errors.${r.error}`));
+        return;
+      }
+      if (successMessage) toast.success(successMessage);
+      onSuccess?.(r.data);
+    });
+
   return (
-    <Button
-      variant={variant}
-      className={className}
-      disabled={pending}
-      onClick={() => {
-        if (confirm && !window.confirm(confirm)) return;
-        start(async () => {
-          const r = await action();
-          if (!r.ok) toast.error(t(r.error));
-          else if (successMessage) toast.success(successMessage);
-        });
-      }}
-    >
-      {children}
-    </Button>
+    <>
+      <Button
+        {...buttonProps}
+        disabled={pending || buttonProps.disabled}
+        aria-busy={pending || undefined}
+        onClick={() => (confirm ? setOpen(true) : run())}
+      >
+        {pending && !confirm ? <Loader2 className="animate-spin" aria-hidden /> : null}
+        {children}
+      </Button>
+      {confirm && (
+        <AlertDialog open={open} onOpenChange={(o) => !pending && setOpen(o)}>
+          <AlertDialogContent>
+            <AlertDialogTitle>{confirm.title}</AlertDialogTitle>
+            {confirm.description && (
+              <AlertDialogDescription asChild>
+                <div>{confirm.description}</div>
+              </AlertDialogDescription>
+            )}
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={pending}>{t("common.keep")}</AlertDialogCancel>
+              <AlertDialogAction
+                variant={confirm.destructive ? "destructive" : "default"}
+                disabled={pending}
+                onClick={(e) => {
+                  e.preventDefault();
+                  run();
+                }}
+              >
+                {pending && <Loader2 className="animate-spin" aria-hidden />}
+                {confirm.confirmLabel}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
+    </>
   );
 }

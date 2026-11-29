@@ -256,3 +256,112 @@ Tests run against `vilambu_test` (auto-migrated in `tests/global-setup.ts`, trun
   the migration, updates the snapshot and applies it. Commit the snapshot with every migration.
   `prisma migrate dev` won't work in this sandbox (native engine download blocked).
 - `next dev` re-adds an agent-rules block to `AGENTS.md`; project notes are appended below it.
+
+---
+
+## 2. Design creator
+
+**Scope:** replaced every placeholder screen with production UI (Spec §8), design system, brand and PWA
+icons, i18n copy (ml + en). No business logic changed; no new server actions were needed.
+
+**Status:** `npm run lint` ✅ · `npx tsc --noEmit` ✅ · `npm test` ✅ (69) · `npm run build` ✅ ·
+dev and prod servers checked with the seed: every route returns 200 (404 for unknown). Headless Chrome
+at 360×800 showed no console errors except the blocked OSM tiles, which fall back as designed. Flows
+exercised in the browser: logged-out shift page → login → onboarding → back → join waitlist; create an
+event (pin read from a pasted Maps URL) → share sheet; edit and save; roster polling.
+
+Design direction, tokens and patterns: **`docs/DESIGN.md`** (read it before restyling anything).
+
+### Structure changes
+
+- Route groups (URLs unchanged): `src/app/(worker)/{login,onboarding,me,s}` share a narrow shell;
+  `src/app/(marketing)/{page,privacy,terms}` use a wide shell. `src/app/c/layout.tsx` (wide, with Events /
+  Settings tabs) and `src/app/admin/layout.tsx` are new.
+- Root layout: self-hosted fonts (`@fontsource-variable/{figtree,noto-sans-malayalam,anek-malayalam}`), Toaster,
+  `ClientMessages` (only the base namespaces). Each section layout wraps its children in
+  `<ClientMessages namespaces=[…]>`. **If a client component starts using a new namespace, add it to that
+  section's layout**, or next-intl will throw a missing-message error in the browser. Server components
+  get the full catalog either way.
+- `error.tsx` per section (keeps the header; uses the Next 16.3+ `retry` prop), `global-error.tsx`,
+  root `not-found.tsx`, `loading.tsx` skeletons for shift, me, claim, dashboard, roster, settings, admin.
+
+### Screens
+
+- `/s/[code]`: shift "ticket" with report → end time, drop-off always shown (with a warning when not
+  arranged), roles with pay, fill meter, spots left / waitlist position, one CTA per role. States
+  handled: logged out (CTA goes to `/login?next=`), needs onboarding, priority window (banner + disabled
+  CTA "Opens for everyone at …"), not yet open, already booked (status banner linking to the claim),
+  cancelled / paused / completed / started. `generateMetadata` gives OG title/description for WhatsApp
+  previews. Client JS: `ClaimButton` only.
+- `/login`: `src/components/auth/phone-login.tsx` (phone → OTP, +91 prefix, resend timer, errors)
+  driven by an `OtpProvider` (`src/components/auth/otp-providers.ts`). `devOtpProvider` is in use now;
+  **integration agent: implement `firebaseOtpProvider` only** (the instructions are in the file header; the
+  `#recaptcha-container` div is already rendered). The page picks `mode` from `config.devAuthBypass`.
+- `/onboarding`: name, area as large radio tiles (Malayalam place names), 18+ and consent checkboxes
+  (consent links to /privacy).
+- `/me`: profile and score card (score badge or "New", attended / missed / late drops), reminder prompt,
+  upcoming and past lists with status chips ("Confirm by 9 PM" when a reconfirm is pending), a link to the
+  caterer dashboard or the trial, logout, and delete account (confirm dialog).
+- `/me/claims/[id]`: status card, reconfirm Yes/No (No has a confirm step), I've arrived (geolocation,
+  "locating" state; a denied location still checks in, flagged), check-in opening time, a late-drop
+  warning in the cancel dialog when inside `reconfirmLeadHours`, full shift details.
+- `/c/signup`, `/c` (plan banner, upcoming cards with fill %, past list, caterer switcher when there
+  are several memberships, a floating "New event" button on mobile, a note for supervisors).
+- `/c/events/new` and `/edit`: react-hook-form. Date plus report and end times (an end before the start
+  means the next day), venue, Maps link (the pin is parsed from `@lat,lng`, `q=`, `!3d…!4d…`), a
+  **Leaflet/OSM pin picker** (`c/_components/venue-picker.tsx`, loaded with a dynamic import; if tiles fail
+  it shows a notice, and manual lat/lng plus "use my current location" always work), a roles repeater with
+  suggestions and totals, staff info, and "More options" (priority-window switch, min score and duration,
+  open now or later, reconfirm lead and window). Server `fieldErrors` are mapped back onto the fields.
+  Edit has a danger zone that cancels the event; locked events show a notice instead of the form.
+  New events redirect to the roster with `?share=1`, which opens the share sheet.
+- `/c/events/[id]`: action bar (Share sheet ml/en with copy, wa.me and native share, Edit, Pause/Resume
+  via `setEventClaimsOpenAction`, Export CSV, shift page link), status banners, and `RosterView`, which polls
+  `/api/c/events/:id/roster` every 5 s (paused while the tab is hidden, refreshed after every action; it
+  shows whichever snapshot is newer, server or poll). The stat strip and role groups are described in
+  DESIGN.md. Person sheet: call, WhatsApp, remind, approve/reject a flagged check-in (with distance),
+  mark arrived / no-show (only inside reportAt−60 m … endAt+48 h), remove (confirm). Add by phone with an
+  over-capacity checkbox.
+- `/c/settings`: business profile (`updateCatererAction`), team (add supervisor, remove with confirm),
+  billing for the owner only (plan card, UPI deep-link button, QR, send screenshot on WhatsApp, payment
+  history), logout.
+- `/admin`: a table on desktop and cards on mobile. Record payment (tier, months, amount pre-filled from
+  the configured prices, UPI ref; `periodEnd` = max(now, paidUntil) + months) and trial +7 days.
+- `/` landing, Malayalam first: hero with a phone mock of the shift ticket, problem, 3 steps, reliability
+  score, ₹499 founding price, WhatsApp/call contact (`SUPPORT_WHATSAPP`), and a pointer for workers.
+  `/privacy` and `/terms`: plain-language drafts reflecting Spec 7.8, **marked "Draft — pending legal review"**.
+
+### i18n
+
+`src/messages/{en,ml}.json` were restructured. New namespaces: `nav, pages, claim, eventForm, roster,
+settings, admin, landing, legal`. `push`, `whatsapp` and `errors` are unchanged, so tests and services are
+unaffected. `status.CLOSED` now reads "Paused" / "നിർത്തിവച്ചു"; `NEEDS_RECONFIRM` and `FLAGGED` were added
+for derived chips (`src/lib/claim-ui.ts`). Area labels are translated in the UI; the stored values are
+still the English `AREAS`. The Malayalam is written to sound natural, not translated word for word.
+**Owner to review**, especially the landing and legal copy.
+
+### Other additions
+
+- `src/lib/format.ts` (long date, short date, duration, maps link, phone display), `src/lib/claim-ui.ts`.
+- `src/lib/push-client.ts`: **placeholder** `enableNotifications()` returns `"not-wired"`. The
+  `/me` prompt calls it and shows "Reminders will be switched on soon". **Integration agent: implement
+  SW registration + VAPID subscribe there**. The iOS non-standalone hint is already handled in
+  `me/_components/notification-prompt.tsx`.
+- Manifest: theme `#1d5a33`, background `#fbf8f1`, any and maskable icons, `orientation: portrait`.
+- Dependencies: `leaflet`, the three `@fontsource-variable/*` fonts; dev: `@types/leaflet`, `sharp`,
+  `puppeteer-core` (headless screenshots against `/usr/bin/google-chrome`).
+
+### Known gaps / for later agents
+
+- **Integration:** Firebase provider, push subscribe (see above), Playwright e2e. OSM tiles were not
+  verified here (blocked); check the picker on a real network. Short `maps.app.goo.gl` links can't be
+  parsed client-side (the pin stays manual).
+- **UX review:** the roster for 60+ people per role is long on mobile; consider a filter or search.
+  Admin "Trial +7d" is fixed at 7 days. Caterer profile edit is OWNER only (supervisors see it read-only).
+- **Security:** the billing QR still uses `dangerouslySetInnerHTML` (server-generated SVG, as before).
+  `ClientMessages` limits the message catalog, not data. Pages pass only display data to client
+  components.
+- **Perf:** shift page ≈ 46 KB HTML and ≈ 210 KB gzip JS, almost all of it framework (React/Next).
+  Removing the Toaster or radix from the shell would only trim a few KB.
+- **Dark theme** is not designed.
+- `npm run dev` rewrites the agent-rules block in `AGENTS.md`; there is no diff this session.

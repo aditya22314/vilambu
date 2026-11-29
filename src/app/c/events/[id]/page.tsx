@@ -1,24 +1,48 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
-import { Badge } from "@/components/ui/badge";
-import { ActionButton } from "@/components/action-button";
+import {
+  Ban,
+  Clock,
+  Download,
+  ExternalLink,
+  Flag,
+  MapPin,
+  PauseCircle,
+  Pencil,
+  Send,
+} from "lucide-react";
+import { PageHeader } from "@/components/page-header";
+import { StatusChip } from "@/components/status-chip";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { formatLongDate } from "@/lib/format";
+import { toLocale } from "@/lib/i18n/config";
+import { formatDate, formatTime } from "@/lib/time";
+import { cn } from "@/lib/utils";
 import { prisma } from "@/server/db";
 import { requireUserOrRedirect } from "@/server/auth/session";
 import { isAppError } from "@/server/errors";
-import { cancelEventAction } from "@/server/actions/caterer";
-import {
-  markAttendanceAction,
-  removeFromRosterAction,
-  reviewCheckInAction,
-} from "@/server/actions/roster";
 import { getEventRoster } from "@/server/queries/caterer";
-import { formatDateTime, formatTime } from "@/lib/time";
-import { toLocale } from "@/lib/i18n/config";
+import { PauseResumeButton } from "./_components/event-actions";
+import { RosterView } from "./_components/roster-view";
+import { ShareSheet } from "./_components/share-sheet";
+import type { RosterRole } from "./_components/types";
 
-/** Live roster (placeholder). Design agent: poll GET /api/c/events/[id]/roster every 5 s. */
-export default async function RosterPage({ params }: { params: Promise<{ id: string }> }) {
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("nav");
+  return { title: t("events") };
+}
+
+export default async function RosterPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ share?: string }>;
+}) {
   const { id } = await params;
+  const { share } = await searchParams;
   const user = await requireUserOrRedirect(`/c/events/${id}`);
   const locale = toLocale(await getLocale());
   const data = await getEventRoster(prisma, user.id, id, locale).catch((e) => {
@@ -28,103 +52,134 @@ export default async function RosterPage({ params }: { params: Promise<{ id: str
   if (!data) notFound();
   const t = await getTranslations();
   const { event } = data;
+  const member = user.memberships.find((m) => m.catererId === event.catererId);
+  const isOwner = member?.role === "OWNER";
+  const renderedAt = new Date().getTime();
+  const editable =
+    isOwner &&
+    (event.status === "OPEN" || event.status === "CLOSED") &&
+    renderedAt < event.endAt.getTime();
+  const roles = JSON.parse(JSON.stringify(data.roles)) as RosterRole[];
+
   return (
-    <main className="space-y-4">
-      <h1 className="text-xl font-semibold">{event.title}</h1>
-      <p className="text-sm">
-        {formatDateTime(event.reportAt, locale)} – {formatTime(event.endAt, locale)} ·{" "}
-        <Badge>{t(`status.${event.status}`)}</Badge>
-      </p>
-      <div className="flex flex-wrap gap-3 text-sm underline">
-        <Link href={`/c/events/${event.id}/edit`}>Edit</Link>
-        <a href={data.exportUrl}>{t("caterer.exportCsv")}</a>
-        <a href={data.share.waMl} target="_blank" rel="noreferrer">
-          {t("caterer.share")} (മലയാളം)
+    <div className="space-y-5">
+      <PageHeader
+        back={{ href: `/c?caterer=${event.catererId}`, label: t("nav.events") }}
+        title={event.title}
+        description={
+          <span className="flex flex-col gap-1 sm:flex-row sm:flex-wrap sm:gap-x-4">
+            <span className="inline-flex items-center gap-1.5">
+              <Clock className="size-4" aria-hidden />
+              {formatLongDate(event.reportAt, locale)} · {formatTime(event.reportAt, locale)}–
+              {formatTime(event.endAt, locale)}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <MapPin className="size-4" aria-hidden />
+              {event.venueName}
+            </span>
+          </span>
+        }
+        actions={
+          <StatusChip
+            status={event.status}
+            size="lg"
+            eventCancelled={event.status === "CANCELLED"}
+          />
+        }
+        className="mb-3"
+      />
+
+      {/* Action bar */}
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap [&>*]:max-sm:text-sm">
+        {(event.status === "OPEN" || event.status === "CLOSED") && (
+          <ShareSheet
+            share={data.share}
+            defaultOpen={share === "1"}
+            trigger={
+              <Button size="lg" className="col-span-2 max-sm:text-base!">
+                <Send aria-hidden />
+                {t("roster.share")}
+              </Button>
+            }
+          />
+        )}
+        {editable && (
+          <Link
+            href={`/c/events/${event.id}/edit`}
+            className={buttonVariants({ variant: "outline" })}
+          >
+            <Pencil aria-hidden />
+            {t("roster.edit")}
+          </Link>
+        )}
+        {(event.status === "OPEN" || event.status === "CLOSED") && (
+          <PauseResumeButton eventId={event.id} open={event.status === "OPEN"} />
+        )}
+        <a href={data.exportUrl} download className={buttonVariants({ variant: "outline" })}>
+          <Download aria-hidden />
+          {t("roster.exportCsv")}
         </a>
-        <a href={data.share.waEn} target="_blank" rel="noreferrer">
-          {t("caterer.share")} (English)
-        </a>
-        <Link href={`/s/${event.code}`}>/s/{event.code}</Link>
-      </div>
-      <pre className="bg-muted rounded-md p-3 text-xs whitespace-pre-wrap">
-        {locale === "ml" ? data.share.ml : data.share.en}
-      </pre>
-      {data.roles.map((r) => (
-        <section key={r.id} className="space-y-2">
-          <h2 className="font-medium">
-            {r.name} — {r.counts.filled}/{r.headcount} · ✓{r.counts.reconfirmed} · ⌂
-            {r.counts.checkedIn} · ⚑{r.counts.flagged} · ⋯{r.counts.waitlisted}
-          </h2>
-          {r.claims.map((c) => (
-            <div key={c.id} className="space-y-1 rounded-md border p-2 text-sm">
-              <div className="flex justify-between">
-                <span>
-                  {c.user.name ?? "—"} · {c.user.phone.startsWith("deleted:") ? "" : c.user.phone}
-                </span>
-                <Badge variant={c.checkInFlagged ? "destructive" : "secondary"}>
-                  {t(`status.${c.status}`)}
-                </Badge>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {c.remindUrl && (
-                  <a className="underline" href={c.remindUrl} target="_blank" rel="noreferrer">
-                    {t("caterer.remindOnWhatsApp")}
-                  </a>
-                )}
-                {c.checkInFlagged && (
-                  <>
-                    <ActionButton
-                      action={reviewCheckInAction.bind(null, { claimId: c.id, approve: true })}
-                    >
-                      OK
-                    </ActionButton>
-                    <ActionButton
-                      variant="outline"
-                      action={reviewCheckInAction.bind(null, { claimId: c.id, approve: false })}
-                    >
-                      ✕
-                    </ActionButton>
-                  </>
-                )}
-                {["CONFIRMED", "RECONFIRMED", "NO_SHOW", "CHECKED_IN"].includes(c.status) &&
-                  data.canCorrect && (
-                    <>
-                      <ActionButton
-                        variant="outline"
-                        action={markAttendanceAction.bind(null, { claimId: c.id, attended: true })}
-                      >
-                        {t("status.CHECKED_IN")}
-                      </ActionButton>
-                      <ActionButton
-                        variant="outline"
-                        action={markAttendanceAction.bind(null, { claimId: c.id, attended: false })}
-                      >
-                        {t("status.NO_SHOW")}
-                      </ActionButton>
-                    </>
-                  )}
-                {["CONFIRMED", "RECONFIRMED", "WAITLISTED"].includes(c.status) && (
-                  <ActionButton
-                    variant="ghost"
-                    action={removeFromRosterAction.bind(null, { claimId: c.id })}
-                  >
-                    {t("common.cancel")}
-                  </ActionButton>
-                )}
-              </div>
-            </div>
-          ))}
-        </section>
-      ))}
-      {event.status === "OPEN" && (
-        <ActionButton
-          variant="destructive"
-          action={cancelEventAction.bind(null, { eventId: event.id })}
-          confirm="Cancel event?"
+        <Link
+          href={`/s/${event.code}`}
+          target="_blank"
+          className={cn(buttonVariants({ variant: "ghost" }), "tabular max-sm:justify-start")}
         >
-          {t("common.cancel")}
-        </ActionButton>
+          <ExternalLink aria-hidden />
+          {t("roster.shiftPage")} · {event.code}
+        </Link>
+      </div>
+
+      {event.status === "CANCELLED" && (
+        <Banner tone="bad" icon={<Ban className="size-5" aria-hidden />}>
+          {t("roster.cancelledBanner")}
+        </Banner>
       )}
-    </main>
+      {event.status === "COMPLETED" && (
+        <Banner tone="gone" icon={<Flag className="size-5" aria-hidden />}>
+          {t("roster.completedBanner", { date: formatDate(data.correctionDeadline, locale) })}
+        </Banner>
+      )}
+      {event.status === "CLOSED" && (
+        <Banner tone="wait" icon={<PauseCircle className="size-5" aria-hidden />}>
+          {t("roster.pausedBanner")}
+        </Banner>
+      )}
+
+      <RosterView
+        meta={{
+          eventId: event.id,
+          reportAt: event.reportAt.toISOString(),
+          correctionDeadline: data.correctionDeadline.toISOString(),
+          isOwner,
+        }}
+        initialRoles={roles}
+        initialStatus={event.status}
+        renderedAt={renderedAt}
+      />
+    </div>
+  );
+}
+
+function Banner({
+  tone,
+  icon,
+  children,
+}: {
+  tone: "bad" | "gone" | "wait";
+  icon: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <p
+      className={cn(
+        "flex items-center gap-2 rounded-2xl border p-3.5 font-semibold",
+        tone === "bad" && "border-bad/30 bg-bad-soft text-bad",
+        tone === "gone" && "border-gone/20 bg-gone-soft text-gone",
+        tone === "wait" && "border-wait/30 bg-wait-soft text-wait",
+      )}
+    >
+      {icon}
+      {children}
+    </p>
   );
 }
