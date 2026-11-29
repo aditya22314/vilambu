@@ -361,6 +361,7 @@
     "PRIORITY_BOTH_OR_NONE": "Set both minimum score and duration",
     "WINDOW_GTE_LEAD": "Reply time must be shorter than the reminder lead time",
     "DUPLICATE_ROLE": "Two roles have the same name",
+    "MAPS_URL": "Paste a Google Maps link (or leave it empty and drop the pin).",
     "fixErrors": "Please fix the highlighted fields.",
     "mapsUrlLooking": "Reading the link…",
     "mapsUrlNoPin": "Couldn't read the pin from this link. Drag the pin on the map below instead.",

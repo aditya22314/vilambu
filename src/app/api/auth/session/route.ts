@@ -2,10 +2,11 @@ import { NextResponse, type NextRequest } from "next/server";
 import { cookies } from "next/headers";
 import { prisma } from "@/server/db";
 import { AppError } from "@/server/errors";
-import { clearSessionCookie, setSessionCookie } from "@/server/auth/session";
+import { revokeSessionAndClear, setSessionCookie } from "@/server/auth/session";
 import { verifierFor } from "@/server/auth/verifiers";
 import { forbiddenOrigin, isSameOrigin, jsonError } from "@/server/http";
 import { isAdminPhone, upsertUserOnLogin } from "@/server/services/users";
+import { RATE_RULES, clientIp, enforceRateLimit } from "@/server/services/rate-limit";
 import { LOCALE_COOKIE } from "@/lib/i18n/config";
 
 /**
@@ -20,10 +21,13 @@ export async function POST(req: NextRequest) {
     const body = await req.json().catch(() => {
       throw new AppError("VALIDATION");
     });
+    // Throttle token/OTP guessing per IP before doing any verification work.
+    await enforceRateLimit(prisma, RATE_RULES.sessionIp, clientIp(req.headers));
     const { phone } = await verifierFor(body).verify(body);
+    await enforceRateLimit(prisma, RATE_RULES.sessionPhone, phone);
     const locale = (await cookies()).get(LOCALE_COOKIE)?.value;
     const user = await upsertUserOnLogin(prisma, phone, locale);
-    await setSessionCookie(user.id);
+    await setSessionCookie(user.id, user.sessionVersion);
     const memberships = await prisma.member.count({ where: { userId: user.id } });
     return NextResponse.json({
       ok: true,
@@ -40,6 +44,6 @@ export async function POST(req: NextRequest) {
 /** DELETE /api/auth/session → logout */
 export async function DELETE(req: NextRequest) {
   if (!isSameOrigin(req)) return forbiddenOrigin();
-  await clearSessionCookie();
+  await revokeSessionAndClear();
   return NextResponse.json({ ok: true });
 }

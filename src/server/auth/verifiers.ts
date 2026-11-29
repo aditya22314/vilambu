@@ -40,20 +40,37 @@ export function firebaseAdminConfigured(): boolean {
   );
 }
 
+/** A Firebase sign-in older than this can't be exchanged for a session. */
+export const MAX_AUTH_AGE_S = 10 * 60;
+
 export class FirebaseVerifier implements PhoneVerifier {
   readonly name = "firebase";
+  constructor(private readonly now: () => Date = () => new Date()) {}
   async verify(body: unknown) {
     const parsed = firebaseBody.safeParse(body);
     if (!parsed.success) throw new AppError("VALIDATION");
     if (!firebaseAdminConfigured())
       throw new AppError("AUTH_UNAVAILABLE", "firebase-admin not configured");
     const { getFirebaseAuth } = await import("./firebase-admin");
-    let decoded: { phone_number?: string };
+    let decoded: {
+      phone_number?: string;
+      auth_time?: number;
+      firebase?: { sign_in_provider?: string };
+    };
     try {
       // checkRevoked=true: a revoked/disabled Firebase user can't mint a session.
       decoded = await getFirebaseAuth().verifyIdToken(parsed.data.idToken, true);
     } catch {
       throw new AppError("INVALID_OTP", "invalid firebase token");
+    }
+    // Only fresh phone sign-ins mint a 90-day session: a leaked/replayed ID token (valid 1 h)
+    // or one from another sign-in method is refused (Firebase session-cookie guidance).
+    if (decoded.firebase?.sign_in_provider !== "phone") {
+      throw new AppError("INVALID_OTP", "token is not a phone sign-in");
+    }
+    const nowS = Math.floor(this.now().getTime() / 1000);
+    if (typeof decoded.auth_time !== "number" || nowS - decoded.auth_time > MAX_AUTH_AGE_S) {
+      throw new AppError("INVALID_OTP", "sign-in is too old");
     }
     const phone = decoded.phone_number;
     if (!phone || !isE164(phone)) throw new AppError("INVALID_PHONE", "token has no phone_number");

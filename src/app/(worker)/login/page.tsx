@@ -6,6 +6,7 @@ import { LogoMark } from "@/components/brand/logo";
 import { PhoneLogin } from "@/components/auth/phone-login";
 import { getCurrentUser } from "@/server/auth/session";
 import { config } from "@/server/config";
+import { safeNextPath } from "@/lib/safe-next";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("login");
@@ -13,7 +14,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 function safeNext(next: string | undefined) {
-  return next && next.startsWith("/") && !next.startsWith("//") ? next : "/me";
+  return safeNextPath(next);
 }
 
 export default async function LoginPage({

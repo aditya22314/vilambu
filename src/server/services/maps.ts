@@ -13,6 +13,20 @@ const ALLOWED_HOSTS = new Set([
   "consent.google.com",
 ]);
 const MAX_HOPS = 4;
+/** Whole lookup budget, all hops together (a server action must not hang on a slow host). */
+const TOTAL_BUDGET_MS = 8000;
+const HOP_TIMEOUT_MS = 4000;
+
+/** https, an allowlisted Google host, default port, no credentials. */
+function allowedUrl(u: URL): boolean {
+  return (
+    u.protocol === "https:" &&
+    ALLOWED_HOSTS.has(u.hostname.toLowerCase()) &&
+    u.port === "" &&
+    u.username === "" &&
+    u.password === ""
+  );
+}
 
 export interface ResolvedMapsLink {
   url: string;
@@ -31,6 +45,7 @@ export async function resolveMapsLink(
   fetchImpl: typeof fetch = fetch,
 ): Promise<ResolvedMapsLink | null> {
   if (!isShortMapsLink(input)) return null;
+  const deadline = Date.now() + TOTAL_BUDGET_MS;
   let current = input;
   for (let hop = 0; hop < MAX_HOPS; hop++) {
     let u: URL;
@@ -39,7 +54,7 @@ export async function resolveMapsLink(
     } catch {
       return null;
     }
-    if (u.protocol !== "https:" || !ALLOWED_HOSTS.has(u.hostname)) return null;
+    if (!allowedUrl(u)) return null;
     // consent.google.com wraps the real URL in ?continue=
     if (u.hostname === "consent.google.com") {
       const cont = u.searchParams.get("continue");
@@ -49,18 +64,23 @@ export async function resolveMapsLink(
     }
     const direct = coordsFromMapsUrl(current);
     if (direct && hop > 0) return { url: current, ...direct, name: placeNameFromMapsUrl(current) };
+    const left = deadline - Date.now();
+    if (left <= 0) return null;
     let res: Response;
     try {
       res = await fetchImpl(current, {
         method: "GET",
         redirect: "manual",
-        signal: AbortSignal.timeout(4000),
+        signal: AbortSignal.timeout(Math.min(HOP_TIMEOUT_MS, left)),
         headers: { "user-agent": "Mozilla/5.0 (Linux; Android 10) Vilambu" },
       });
     } catch {
       return null;
     }
+    // Only the Location header is used: never download the body.
+    await res.body?.cancel().catch(() => undefined);
     const next = res.headers.get("location");
+    if (next && next.length > 4000) return null;
     if (res.status >= 300 && res.status < 400 && next) {
       current = new URL(next, current).toString();
       continue;

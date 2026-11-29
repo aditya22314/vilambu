@@ -13,6 +13,7 @@ export function testDb(): PrismaClient {
 }
 
 const TABLES = [
+  "RateLimit",
   "NotificationLog",
   "PushSubscription",
   "Payment",

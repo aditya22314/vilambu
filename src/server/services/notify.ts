@@ -1,7 +1,9 @@
 import * as webpush from "web-push";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { getServerTranslator } from "@/lib/i18n/translator";
+import { isAllowedPushEndpoint } from "@/lib/validators";
 import { formatDate, formatTime } from "@/lib/time";
+import { logError } from "../log";
 
 /**
  * Notifications abstraction.
@@ -74,6 +76,10 @@ export class WebPushProvider implements NotificationProvider {
     const body = JSON.stringify(payload);
     await Promise.all(
       user.subscriptions.map(async (s) => {
+        if (!isAllowedPushEndpoint(s.endpoint)) {
+          goneEndpoints.push(s.endpoint); // never POST to a non-push-service host
+          return;
+        }
         try {
           await webpush.sendNotification(
             { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
@@ -182,7 +188,7 @@ export async function sendNotice(
     }
     await db.notificationLog.update({ where: { dedupeKey }, data: { sentCount: res.delivered } });
   } catch (e) {
-    console.error("[notify] delivery error", e);
+    logError("[notify] delivery error", e);
   }
   return true;
 }
@@ -208,11 +214,23 @@ export async function notifyUser(
   return res;
 }
 
+/** Devices per user. Each notice fans out to every subscription, so this bounds the fan-out. */
+export const MAX_PUSH_SUBS_PER_USER = 5;
+
 export async function savePushSubscription(
   db: PrismaClient,
   userId: string,
   sub: PushTarget & { userAgent?: string | null },
 ) {
+  // Keep only the newest few devices for this user.
+  const old = await db.pushSubscription.findMany({
+    where: { userId, endpoint: { not: sub.endpoint } },
+    orderBy: { createdAt: "desc" },
+    skip: MAX_PUSH_SUBS_PER_USER - 1,
+    select: { id: true },
+  });
+  if (old.length)
+    await db.pushSubscription.deleteMany({ where: { id: { in: old.map((o) => o.id) } } });
   return db.pushSubscription.upsert({
     where: { endpoint: sub.endpoint },
     create: {

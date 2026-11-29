@@ -4,12 +4,12 @@ import { cookies } from "next/headers";
 import { refresh } from "next/cache";
 import { LOCALE_COOKIE, toLocale } from "@/lib/i18n/config";
 import { prisma } from "../db";
-import { clearSessionCookie, getSession } from "../auth/session";
+import { revokeSessionAndClear, getSession } from "../auth/session";
 import { setUserLocale } from "../services/users";
 import type { ActionResult } from "./result";
 
 export async function logoutAction(): Promise<ActionResult<null>> {
-  await clearSessionCookie();
+  await revokeSessionAndClear();
   refresh();
   return { ok: true, data: null };
 }

@@ -8,7 +8,7 @@
  *   node scripts/prisma-wasm.mjs deploy          # apply pending migrations (same table as `prisma migrate deploy`)
  *   node scripts/prisma-wasm.mjs reset           # drop public schema, re-apply all migrations
  *
- * Uses DATABASE_URL (loaded from .env.local / .env). Where the native engine is available
+ * Uses DATABASE_URL_UNPOOLED / DIRECT_URL if set, else DATABASE_URL (loaded from .env.local / .env). Where the native engine is available
  * (Vercel, CI with internet) plain `prisma migrate deploy` works on the same migrations folder.
  */
 import fs from "node:fs";
@@ -26,7 +26,9 @@ const schemaPath = path.join(root, "prisma/schema.prisma");
 const migrationsDir = path.join(root, "prisma/migrations");
 /** Copy of schema.prisma as of the latest migration (used to diff new migrations offline). */
 const snapshotPath = path.join(migrationsDir, "schema.snapshot.prisma");
-const url = process.env.DATABASE_URL;
+// Migrations want a direct (session) connection, not Neon's PgBouncer pooler: prefer the
+// unpooled URL the Neon/Vercel integration provides, and fall back to DATABASE_URL.
+const url = process.env.DATABASE_URL_UNPOOLED || process.env.DIRECT_URL || process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is not set");
 
 async function loadEngine() {

@@ -121,6 +121,8 @@ export async function markAttendance(
   const claim = await ctx.db.claim.findUnique({ where: { id: input.claimId } });
   if (!claim) throw new AppError("NOT_FOUND");
   const event = await assertEventAccess(ctx.db, input.actorId, claim.eventId, RULES.ROSTER_ROLES);
+  // Scores follow a worker across caterers: nobody may mark their own attendance.
+  if (claim.userId === input.actorId) throw new AppError("FORBIDDEN", "self-marking");
   if (event.status === "CANCELLED") throw new AppError("EVENT_LOCKED");
   if (now < checkInWindow(event).opensAt) throw new AppError("CHECKIN_TOO_EARLY");
   if (now > correctionDeadline(event)) throw new AppError("CORRECTION_WINDOW_CLOSED");
@@ -128,8 +130,9 @@ export async function markAttendance(
   if (!allowed.includes(claim.status)) throw new AppError("INVALID_STATUS");
 
   const status: ClaimStatus = input.attended ? "CHECKED_IN" : "NO_SHOW";
-  await ctx.db.claim.update({
-    where: { id: claim.id },
+  // Conditional on the status we checked: a concurrent cancel/remove isn't overwritten.
+  const res = await ctx.db.claim.updateMany({
+    where: { id: claim.id, status: { in: allowed } },
     data: input.attended
       ? {
           status,
@@ -148,8 +151,18 @@ export async function markAttendance(
           markedById: input.actorId,
         },
   });
-  if (event.status === "COMPLETED") await recomputeWorkerScore(ctx.db, claim.userId);
+  if (res.count === 0) throw new AppError("INVALID_STATUS");
+  await recomputeIfCompleted(ctx, event.id, claim.userId);
   return { status };
+}
+
+/**
+ * Re-read the event status *after* the write: if completion ran in between, its own score
+ * recompute may have missed this change.
+ */
+async function recomputeIfCompleted(ctx: Ctx, eventId: string, userId: string) {
+  const e = await ctx.db.event.findUnique({ where: { id: eventId }, select: { status: true } });
+  if (e?.status === "COMPLETED") await recomputeWorkerScore(ctx.db, userId);
 }
 
 /** Supervisor approves (stays CHECKED_IN) or rejects (→ NO_SHOW) a flagged check-in. */
@@ -161,11 +174,12 @@ export async function reviewFlaggedCheckIn(
   const claim = await ctx.db.claim.findUnique({ where: { id: input.claimId } });
   if (!claim) throw new AppError("NOT_FOUND");
   const event = await assertEventAccess(ctx.db, input.actorId, claim.eventId, RULES.ROSTER_ROLES);
+  if (claim.userId === input.actorId) throw new AppError("FORBIDDEN", "self-review");
   if (claim.status !== "CHECKED_IN" || !claim.checkInFlagged) throw new AppError("INVALID_STATUS");
   if (now > correctionDeadline(event)) throw new AppError("CORRECTION_WINDOW_CLOSED");
   const status: ClaimStatus = input.approve ? "CHECKED_IN" : "NO_SHOW";
-  await ctx.db.claim.update({
-    where: { id: claim.id },
+  const res = await ctx.db.claim.updateMany({
+    where: { id: claim.id, status: "CHECKED_IN", checkInFlagged: true },
     data: {
       status,
       checkInFlagged: false,
@@ -174,7 +188,8 @@ export async function reviewFlaggedCheckIn(
       ...(input.approve ? {} : { noShowAt: now }),
     },
   });
-  if (event.status === "COMPLETED") await recomputeWorkerScore(ctx.db, claim.userId);
+  if (res.count === 0) throw new AppError("INVALID_STATUS");
+  await recomputeIfCompleted(ctx, event.id, claim.userId);
   return { status };
 }
 

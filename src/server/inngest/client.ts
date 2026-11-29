@@ -5,9 +5,18 @@ import type { AppEvent } from "./events";
  * Inngest client. Local: run `npx inngest-cli@latest dev` and set INNGEST_DEV=1.
  * Production: INNGEST_EVENT_KEY + INNGEST_SIGNING_KEY.
  */
+/**
+ * Dev mode turns off request signing on /api/inngest, so it is never honoured on a Vercel
+ * production deployment even if INNGEST_DEV is set there by mistake.
+ */
+export function inngestDevMode(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (env.VERCEL_ENV === "production") return false;
+  return env.INNGEST_DEV === "1" || env.INNGEST_DEV === "true";
+}
+
 export const inngest = new Inngest({
   id: "vilambu",
-  isDev: process.env.INNGEST_DEV === "1" || process.env.INNGEST_DEV === "true",
+  isDev: inngestDevMode(),
   checkpointing: { maxRuntime: "40s" },
 });
 

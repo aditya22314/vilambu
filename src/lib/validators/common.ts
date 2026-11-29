@@ -25,6 +25,9 @@ export const dateInput = z.preprocess((v) => {
   if (typeof v === "string") {
     const local = parseIstLocal(v);
     if (local) return local;
+    // A datetime-local shape that didn't parse (e.g. 31 Feb) must not fall through to Date(),
+    // which would read it in the server's time zone.
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(v)) return v;
     const d = new Date(v);
     return Number.isNaN(d.getTime()) ? v : d;
   }

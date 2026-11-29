@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { requireUserOrRedirect } from "@/server/auth/session";
 import { OnboardingForm } from "./onboarding-form";
+import { safeNextPath } from "@/lib/safe-next";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("onboarding");
@@ -15,7 +16,7 @@ export default async function OnboardingPage({
   searchParams: Promise<{ next?: string }>;
 }) {
   const { next } = await searchParams;
-  const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : "/me";
+  const safeNext = safeNextPath(next);
   const user = await requireUserOrRedirect(`/onboarding?next=${encodeURIComponent(safeNext)}`);
   if (user.worker) redirect(safeNext);
   const t = await getTranslations("onboarding");

@@ -49,6 +49,9 @@ export async function addWorkerByPhone(
     if (now < w.opensAt) throw new AppError("CHECKIN_TOO_EARLY", undefined, { opensAt: w.opensAt });
   }
   const user = await findOrCreateUserByPhone(ctx.db, phone, input.name ?? null);
+  if (input.arrived && user.id === input.actorId) {
+    throw new AppError("FORBIDDEN", "self-marking"); // see markAttendance
+  }
 
   const added = await ctx.db.$transaction(async (tx) => {
     await lockRole(tx, role.id);

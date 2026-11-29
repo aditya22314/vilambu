@@ -52,7 +52,7 @@ describe("phone + time utils", () => {
 describe("session tokens", () => {
   it("round-trips and rejects tampering", async () => {
     const tok = await signSessionToken("user_1");
-    expect(await verifySessionToken(tok)).toEqual({ userId: "user_1" });
+    expect(await verifySessionToken(tok)).toEqual({ userId: "user_1", sessionVersion: 0 });
     expect(await verifySessionToken(tok.slice(0, -2) + "xx")).toBeNull();
     expect(await verifySessionToken("garbage")).toBeNull();
   });

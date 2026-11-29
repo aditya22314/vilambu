@@ -52,3 +52,24 @@ export async function enableNotifications(): Promise<EnableResult> {
     return "error";
   }
 }
+
+/**
+ * Before logging out: drop this device's push subscription (server + browser) so a shared
+ * phone stops getting the previous person's shift reminders. Best-effort, never throws.
+ */
+export async function forgetPushSubscription(): Promise<void> {
+  try {
+    if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+    const reg = await navigator.serviceWorker.getRegistration("/");
+    const sub = await reg?.pushManager.getSubscription();
+    if (!sub) return;
+    await fetch("/api/push/subscribe", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ endpoint: sub.endpoint }),
+    }).catch(() => undefined);
+    await sub.unsubscribe().catch(() => undefined);
+  } catch {
+    /* ignore */
+  }
+}

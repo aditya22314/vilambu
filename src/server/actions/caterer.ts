@@ -8,15 +8,21 @@ import { cancelEvent, createEvent, setEventClaimsOpen, updateEvent } from "../se
 import type { ActionResult } from "./result";
 import { AppError, runAuthed } from "./run";
 import { resolveMapsLink, type ResolvedMapsLink } from "../services/maps";
+import { RATE_RULES } from "../services/rate-limit";
 
 /** Caterer signup → { catererId }. Starts the 14-day trial; caller becomes OWNER. */
 export async function createCatererAction(
   input: z.input<typeof catererSignupSchema>,
 ): Promise<ActionResult<{ catererId: string }>> {
-  return runAuthed(catererSignupSchema, input, async ({ user, data, ctx }) => {
-    const c = await createCaterer(ctx, { userId: user.id, ...data });
-    return { catererId: c.id };
-  });
+  return runAuthed(
+    catererSignupSchema,
+    input,
+    async ({ user, data, ctx }) => {
+      const c = await createCaterer(ctx, { userId: user.id, ...data });
+      return { catererId: c.id };
+    },
+    { rateLimit: RATE_RULES.createCaterer },
+  );
 }
 
 export async function updateCatererAction(
@@ -32,10 +38,15 @@ export async function updateCatererAction(
 export async function addMemberAction(
   input: z.input<typeof addMemberSchema>,
 ): Promise<ActionResult<{ memberId: string }>> {
-  return runAuthed(addMemberSchema, input, async ({ user, data, ctx }) => {
-    const m = await addMember(ctx, { actorId: user.id, ...data });
-    return { memberId: m.id };
-  });
+  return runAuthed(
+    addMemberSchema,
+    input,
+    async ({ user, data, ctx }) => {
+      const m = await addMember(ctx, { actorId: user.id, ...data });
+      return { memberId: m.id };
+    },
+    { rateLimit: RATE_RULES.addMember },
+  );
 }
 
 export async function removeMemberAction(input: {
@@ -71,6 +82,7 @@ export async function createEventAction(input: {
       });
       return { eventId: e.id, code: e.code };
     },
+    { rateLimit: RATE_RULES.createEvent },
   );
 }
 
@@ -130,6 +142,6 @@ export async function resolveMapsLinkAction(input: {
       if (user.memberships.length === 0) throw new AppError("FORBIDDEN");
       return resolveMapsLink(data.url);
     },
-    { refresh: false },
+    { refresh: false, rateLimit: RATE_RULES.mapsResolve },
   );
 }

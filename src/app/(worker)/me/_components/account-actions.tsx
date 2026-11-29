@@ -6,6 +6,7 @@ import { LogOut, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { ActionButton } from "@/components/action-button";
 import { logoutAction } from "@/server/actions/auth";
+import { forgetPushSubscription } from "@/lib/push-client";
 import { deleteAccountAction } from "@/server/actions/worker";
 
 export function AccountActions() {
@@ -13,7 +14,14 @@ export function AccountActions() {
   const router = useRouter();
   return (
     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-      <ActionButton variant="outline" action={logoutAction} onSuccess={() => router.push("/")}>
+      <ActionButton
+        variant="outline"
+        action={async () => {
+          await forgetPushSubscription();
+          return logoutAction();
+        }}
+        onSuccess={() => router.push("/")}
+      >
         <LogOut aria-hidden />
         {t("common.logout")}
       </ActionButton>

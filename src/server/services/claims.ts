@@ -320,8 +320,15 @@ export async function respondReconfirm(
   if (claim.reconfirmDeadline && now > claim.reconfirmDeadline) {
     throw new AppError("RECONFIRM_DEADLINE_PASSED");
   }
+  // The deadline is re-checked in the UPDATE itself, so a "Yes" racing the release job can't
+  // win after the deadline (and the event mustn't have started meanwhile).
   const res = await ctx.db.claim.updateMany({
-    where: { id: claim.id, status: "CONFIRMED" },
+    where: {
+      id: claim.id,
+      status: "CONFIRMED",
+      OR: [{ reconfirmDeadline: null }, { reconfirmDeadline: { gte: now } }],
+      event: { reportAt: { gt: now }, status: { in: ["OPEN", "CLOSED"] } },
+    },
     data: { status: "RECONFIRMED", reconfirmedAt: now },
   });
   if (res.count === 0) throw new AppError("INVALID_STATUS");

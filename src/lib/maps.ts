@@ -75,3 +75,25 @@ export function placeNameFromMapsUrl(url: string): string | null {
     return null;
   }
 }
+
+const GOOGLE_HOSTS = new Set(["google.com", "www.google.com", "google.co.in", "www.google.co.in"]);
+
+/**
+ * The venue "map" link is shown to workers on the public shift page, so it must really be a
+ * map: Google Maps (incl. share short links), Apple Maps or OpenStreetMap. Anything else could
+ * be used to send servers to a phishing page under the caterer's name.
+ */
+export function isTrustedMapsUrl(url: string): boolean {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  if (u.protocol !== "https:" || u.port || u.username || u.password) return false;
+  const h = u.hostname.toLowerCase();
+  if (h === "maps.app.goo.gl" || h === "maps.google.com" || h === "maps.google.co.in") return true;
+  if (h === "goo.gl") return u.pathname.startsWith("/maps");
+  if (GOOGLE_HOSTS.has(h)) return u.pathname === "/maps" || u.pathname.startsWith("/maps/");
+  return h === "maps.apple.com" || h === "www.openstreetmap.org" || h === "openstreetmap.org";
+}

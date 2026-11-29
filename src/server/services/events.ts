@@ -261,20 +261,25 @@ export async function cancelEvent(ctx: Ctx, input: { actorId: string; eventId: s
   );
   if (event.status === "CANCELLED") return { cancelled: 0 };
   if (event.status === "COMPLETED") throw new AppError("EVENT_LOCKED");
-  const affected = await ctx.db.claim.findMany({
-    where: { eventId: event.id, status: { in: [...HOLDING_STATUSES, "CHECKED_IN"] } },
-    select: { id: true, userId: true },
-  });
-  await ctx.db.$transaction([
-    ctx.db.event.update({
+  // Lock every role first (same order as updateEvent) so a claim committing concurrently
+  // can't land on the event after we've cancelled its claims.
+  const affected = await ctx.db.$transaction(async (tx) => {
+    const roles = await tx.role.findMany({ where: { eventId: event.id }, select: { id: true } });
+    for (const r of roles.sort((a, b) => a.id.localeCompare(b.id))) await lockRole(tx, r.id);
+    const held = await tx.claim.findMany({
+      where: { eventId: event.id, status: { in: [...HOLDING_STATUSES, "CHECKED_IN"] } },
+      select: { id: true, userId: true },
+    });
+    await tx.event.update({
       where: { id: event.id },
       data: { status: "CANCELLED", cancelledAt: now },
-    }),
-    ctx.db.claim.updateMany({
-      where: { id: { in: affected.map((a) => a.id) } },
+    });
+    await tx.claim.updateMany({
+      where: { id: { in: held.map((a) => a.id) } },
       data: { status: "CANCELLED", cancelledAt: now, reconfirmDeadline: null },
-    }),
-  ]);
+    });
+    return held;
+  }, TX_OPTIONS);
   await ctx.notify(
     affected.map((c) => ({
       userId: c.userId,

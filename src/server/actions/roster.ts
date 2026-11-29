@@ -7,13 +7,17 @@ import { markAttendance, reviewFlaggedCheckIn } from "../services/checkin";
 import { addWorkerByPhone, removeFromRoster } from "../services/roster";
 import type { ActionResult } from "./result";
 import { runAuthed } from "./run";
+import { RATE_RULES } from "../services/rate-limit";
 
 /** Add a person to a role by phone. Errors: ROLE_FULL (retry with overCapacity: true), ALREADY_CLAIMED. */
 export async function addWorkerAction(
   input: z.input<typeof addWorkerSchema>,
 ): Promise<ActionResult<{ claimId: string; status: ClaimStatus }>> {
-  return runAuthed(addWorkerSchema, input, async ({ user, data, ctx }) =>
-    addWorkerByPhone(ctx, { actorId: user.id, ...data }),
+  return runAuthed(
+    addWorkerSchema,
+    input,
+    async ({ user, data, ctx }) => addWorkerByPhone(ctx, { actorId: user.id, ...data }),
+    { rateLimit: RATE_RULES.addWorker },
   );
 }
 

@@ -79,5 +79,19 @@
   },
   "engines": {
     "node": ">=22"
+  },
+  "overrides": {
+    "inngest": {
+      "zod": "$zod"
+    },
+    "@firebase/firestore": {
+      "@grpc/grpc-js": "^1.14.7"
+    },
+    "@prisma/config": {
+      "effect": "^3.22.5"
+    },
+    "gcp-metadata@8.1.4": {
+      "gaxios": "^7.3.1"
+    }
   }
 }

@@ -1,12 +1,20 @@
 import "server-only";
 import { NextResponse, type NextRequest } from "next/server";
 import { httpStatusFor, isAppError } from "./errors";
+import { logError } from "./log";
 
 export function jsonError(e: unknown) {
   if (isAppError(e)) {
-    return NextResponse.json({ ok: false, error: e.code }, { status: httpStatusFor(e.code) });
+    const retry = e.code === "RATE_LIMITED" ? Number(e.meta?.retryAfterS) : NaN;
+    return NextResponse.json(
+      { ok: false, error: e.code },
+      {
+        status: httpStatusFor(e.code),
+        headers: Number.isFinite(retry) ? { "Retry-After": String(retry) } : undefined,
+      },
+    );
   }
-  console.error("[api] unexpected error", e);
+  logError("[api] unexpected error", e);
   return NextResponse.json({ ok: false, error: "INTERNAL" }, { status: 500 });
 }
 

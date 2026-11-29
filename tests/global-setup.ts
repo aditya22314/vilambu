@@ -9,7 +9,8 @@ export default function setup() {
   if (!/_test\b|test/.test(url))
     throw new Error(`Refusing to run tests against non-test DB: ${url}`);
   execFileSync(process.execPath, ["scripts/prisma-wasm.mjs", "deploy"], {
-    env: { ...process.env, DATABASE_URL: url },
+    // Blank the migration-only URLs so a DATABASE_URL_UNPOOLED in .env.local can never win.
+    env: { ...process.env, DATABASE_URL: url, DATABASE_URL_UNPOOLED: "", DIRECT_URL: "" },
     stdio: "inherit",
   });
 }

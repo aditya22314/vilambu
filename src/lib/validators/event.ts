@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isTrustedMapsUrl } from "@/lib/maps";
 import { dateInput, id, optionalText } from "./common";
 
 export const roleInputSchema = z.object({
@@ -19,7 +20,7 @@ const eventFields = {
     .optional()
     .nullable()
     .transform((v) => (v ? v : null))
-    .refine((v) => v === null || /^https:\/\//.test(v), "must be https URL"),
+    .refine((v) => v === null || isTrustedMapsUrl(v), "MAPS_URL"),
   venueLat: z.coerce.number().min(-90).max(90),
   venueLng: z.coerce.number().min(-180).max(180),
   reportAt: dateInput,

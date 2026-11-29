@@ -19,9 +19,23 @@ export const sessionCookieOptions = {
 };
 
 /** Sets the session cookie (Route Handlers / Server Actions only). */
-export async function setSessionCookie(userId: string) {
-  const token = await signSessionToken(userId);
+export async function setSessionCookie(userId: string, sessionVersion = 0) {
+  const token = await signSessionToken(userId, new Date(), sessionVersion);
   (await cookies()).set(SESSION_COOKIE, token, sessionCookieOptions);
+}
+
+/**
+ * Logout: revokes every token issued to this user so far (all devices) and clears the cookie.
+ * A stolen cookie therefore stops working as soon as the owner logs out.
+ */
+export async function revokeSessionAndClear() {
+  const s = await getSession();
+  if (s) {
+    await prisma.user
+      .updateMany({ where: { id: s.userId }, data: { sessionVersion: { increment: 1 } } })
+      .catch(() => undefined);
+  }
+  await clearSessionCookie();
 }
 
 export async function clearSessionCookie() {
@@ -53,6 +67,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   if (!s) return null;
   const user = await loadUser(s.userId);
   if (!user || user.deletedAt) return null;
+  if (user.sessionVersion !== s.sessionVersion) return null; // revoked (logout elsewhere)
   return { ...user, isAdmin: isAdminPhone(user.phone) };
 });
 

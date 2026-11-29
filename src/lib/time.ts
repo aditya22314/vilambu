@@ -65,11 +65,17 @@ export function formatIsoLocal(d: Date): string {
  * Parse a "YYYY-MM-DDTHH:mm" value from <input type="datetime-local"> as IST and return UTC Date.
  */
 export function parseIstLocal(value: string): Date | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
+  // Seconds are optional: some browsers send "HH:mm:ss" from <input type="time">. A zone-less
+  // value must always be read as IST, never handed to Date() (= the server's zone, UTC on Vercel).
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?$/.exec(value);
   if (!m) return null;
-  const [, y, mo, d, h, mi] = m.map(Number);
+  const [y, mo, d, h, mi, sec] = m.slice(1).map((x) => Number(x ?? 0));
+  if (mo < 1 || mo > 12 || d < 1 || h > 23 || mi > 59 || sec > 59) return null;
+  const local = new Date(Date.UTC(y, mo - 1, d, h, mi, sec));
+  // Reject roll-overs such as 31 Feb (Date.UTC would silently turn it into 3 Mar).
+  if (local.getUTCDate() !== d || local.getUTCMonth() !== mo - 1) return null;
   // IST is UTC+05:30 with no DST.
-  return new Date(Date.UTC(y, mo - 1, d, h, mi) - (5 * 60 + 30) * MINUTE);
+  return new Date(local.getTime() - (5 * 60 + 30) * MINUTE);
 }
 
 /** Inverse of parseIstLocal, for prefilling datetime-local inputs. */

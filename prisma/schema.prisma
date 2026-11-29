@@ -51,6 +51,8 @@ model User {
   locale        String             @default("ml")
   createdAt     DateTime           @default(now())
   deletedAt     DateTime?
+  /// Bumped on logout / account deletion: every session token minted before is rejected.
+  sessionVersion Int               @default(0)
   worker        WorkerProfile?
   memberships   Member[]
   claims        Claim[]
@@ -241,4 +243,14 @@ model Payment {
   recordedAt   DateTime @default(now())
 
   @@index([catererId])
+}
+
+/// Fixed-window rate-limit counters (see src/server/services/rate-limit.ts). Works across
+/// serverless instances; expired rows are purged by the daily billing cron.
+model RateLimit {
+  key     String   @id
+  count   Int
+  resetAt DateTime
+
+  @@index([resetAt])
 }

@@ -1,12 +1,15 @@
-import { createHash } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import type { Ctx } from "../context";
 import { AppError } from "../errors";
 import { promoteWaitlistTx, promotionEvents, promotionNotices, type Promotion } from "./claims";
 import { CONFIRMED_LIKE, HOLDING_STATUSES, TX_OPTIONS, lockRole } from "./shared";
 
-export function anonymisedPhone(phone: string, userId: string): string {
-  const h = createHash("sha256").update(`${phone}:${userId}`).digest("hex").slice(0, 32);
-  return `deleted:${h}`;
+/**
+ * Placeholder for a deleted user's phone. Random, not a hash: a hash of a 10-digit mobile
+ * number can be brute-forced back to the number in minutes.
+ */
+export function anonymisedPhone(): string {
+  return `deleted:${randomBytes(16).toString("hex")}`;
 }
 
 /**
@@ -50,9 +53,19 @@ export async function deleteAccount(ctx: Ctx, input: { userId: string }) {
     ctx.db.notificationLog.deleteMany({ where: { userId: user.id } }),
     ctx.db.member.deleteMany({ where: { userId: user.id } }),
     ctx.db.workerProfile.deleteMany({ where: { userId: user.id } }),
+    // Past claims stay for the caterer's attendance records, without the GPS fix.
+    ctx.db.claim.updateMany({
+      where: { userId: user.id },
+      data: { checkInLat: null, checkInLng: null },
+    }),
     ctx.db.user.update({
       where: { id: user.id },
-      data: { phone: anonymisedPhone(user.phone, user.id), name: null, deletedAt: now },
+      data: {
+        phone: anonymisedPhone(),
+        name: null,
+        deletedAt: now,
+        sessionVersion: { increment: 1 },
+      },
     }),
   ]);
 

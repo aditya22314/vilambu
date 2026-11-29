@@ -8,6 +8,7 @@ import {
 } from "../services/claims";
 import { lifecycleSchedule } from "../services/events";
 import { runDailyExpiry } from "../services/billing";
+import { purgeRateLimits } from "../services/rate-limit";
 import { reconfirmAtOf } from "../services/shared";
 
 /**
@@ -81,7 +82,11 @@ export async function promoteWaitlistHandler(
 }
 
 export async function dailyBillingExpiryHandler(args: { step: StepLike }, ctx: Ctx) {
-  return args.step.run("expire-plans", () => runDailyExpiry(ctx));
+  const r = await args.step.run("expire-plans", () => runDailyExpiry(ctx));
+  await args.step.run("purge-rate-limits", async () => ({
+    purged: await purgeRateLimits(ctx.db, ctx.now()),
+  }));
+  return r;
 }
 
 /**

@@ -14,11 +14,17 @@ function secretKey(): Uint8Array {
 
 export interface SessionClaims {
   userId: string;
+  /** User.sessionVersion when the token was minted; a bump revokes the token. */
+  sessionVersion: number;
 }
 
-export async function signSessionToken(userId: string, now = new Date()): Promise<string> {
+export async function signSessionToken(
+  userId: string,
+  now = new Date(),
+  sessionVersion = 0,
+): Promise<string> {
   const iat = Math.floor(now.getTime() / 1000);
-  return new SignJWT({})
+  return new SignJWT({ sv: sessionVersion })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(userId)
     .setIssuer(ISSUER)
@@ -33,7 +39,9 @@ export async function verifySessionToken(token: string): Promise<SessionClaims |
       issuer: ISSUER,
       algorithms: ["HS256"],
     });
-    return typeof payload.sub === "string" ? { userId: payload.sub } : null;
+    if (typeof payload.sub !== "string" || !payload.sub) return null;
+    const sv = typeof payload.sv === "number" && Number.isInteger(payload.sv) ? payload.sv : 0;
+    return { userId: payload.sub, sessionVersion: sv };
   } catch {
     return null;
   }

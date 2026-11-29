@@ -11,15 +11,21 @@ import { checkIn, type CheckInResult } from "../services/checkin";
 import { completeOnboarding, updateProfile } from "../services/users";
 import type { ActionResult } from "./result";
 import { runAuthed } from "./run";
+import { RATE_RULES } from "../services/rate-limit";
 
 /** Worker onboarding. Input: { name, area, adultConfirmed: true, consent: true } */
 export async function completeOnboardingAction(
   input: z.input<typeof onboardingSchema>,
 ): Promise<ActionResult<null>> {
-  return runAuthed(onboardingSchema, input, async ({ user, data, ctx }) => {
-    await completeOnboarding(ctx, { userId: user.id, ...data });
-    return null;
-  });
+  return runAuthed(
+    onboardingSchema,
+    input,
+    async ({ user, data, ctx }) => {
+      await completeOnboarding(ctx, { userId: user.id, ...data });
+      return null;
+    },
+    { rateLimit: RATE_RULES.profile },
+  );
 }
 
 const profileSchema = z.object({
@@ -29,29 +35,44 @@ const profileSchema = z.object({
 export async function updateProfileAction(
   input: z.input<typeof profileSchema>,
 ): Promise<ActionResult<null>> {
-  return runAuthed(profileSchema, input, async ({ user, data, ctx }) => {
-    await updateProfile(ctx, { userId: user.id, ...data });
-    return null;
-  });
+  return runAuthed(
+    profileSchema,
+    input,
+    async ({ user, data, ctx }) => {
+      await updateProfile(ctx, { userId: user.id, ...data });
+      return null;
+    },
+    { rateLimit: RATE_RULES.profile },
+  );
 }
 
 /** "I'm in". Errors: NEEDS_ONBOARDING, PRIORITY_WINDOW (meta.opensForEveryoneAt), ALREADY_CLAIMED, EVENT_* */
 export async function claimShiftAction(input: {
   roleId: string;
 }): Promise<ActionResult<ClaimResult>> {
-  return runAuthed(z.object({ roleId: id }), input, async ({ user, data, ctx }) => {
-    if (!user.worker) throw new AppError("NEEDS_ONBOARDING");
-    return claimShift(ctx, { userId: user.id, roleId: data.roleId });
-  });
+  return runAuthed(
+    z.object({ roleId: id }),
+    input,
+    async ({ user, data, ctx }) => {
+      if (!user.worker) throw new AppError("NEEDS_ONBOARDING");
+      return claimShift(ctx, { userId: user.id, roleId: data.roleId });
+    },
+    { rateLimit: RATE_RULES.claim },
+  );
 }
 
 export async function cancelClaimAction(input: {
   claimId: string;
 }): Promise<ActionResult<{ lateDrop: boolean }>> {
-  return runAuthed(z.object({ claimId: id }), input, async ({ user, data, ctx }) => {
-    const r = await cancelClaim(ctx, { userId: user.id, claimId: data.claimId });
-    return { lateDrop: r.lateDrop };
-  });
+  return runAuthed(
+    z.object({ claimId: id }),
+    input,
+    async ({ user, data, ctx }) => {
+      const r = await cancelClaim(ctx, { userId: user.id, claimId: data.claimId });
+      return { lateDrop: r.lateDrop };
+    },
+    { rateLimit: RATE_RULES.claimChange },
+  );
 }
 
 /** Reconfirmation answer: coming=true → RECONFIRMED; false → CANCELLED (late drop). */
@@ -66,6 +87,7 @@ export async function reconfirmAction(input: {
       const r = await respondReconfirm(ctx, { userId: user.id, ...data });
       return { status: r.status };
     },
+    { rateLimit: RATE_RULES.claimChange },
   );
 }
 
@@ -73,13 +95,17 @@ export async function reconfirmAction(input: {
 export async function checkInAction(
   input: z.input<typeof checkInSchema>,
 ): Promise<ActionResult<CheckInResult>> {
-  return runAuthed(checkInSchema, input, async ({ user, data, ctx }) =>
-    checkIn(ctx, {
-      userId: user.id,
-      claimId: data.claimId,
-      lat: data.lat ?? null,
-      lng: data.lng ?? null,
-    }),
+  return runAuthed(
+    checkInSchema,
+    input,
+    async ({ user, data, ctx }) =>
+      checkIn(ctx, {
+        userId: user.id,
+        claimId: data.claimId,
+        lat: data.lat ?? null,
+        lng: data.lng ?? null,
+      }),
+    { rateLimit: RATE_RULES.checkIn },
   );
 }
 

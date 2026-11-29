@@ -6,6 +6,7 @@ import { AppError } from "@/server/errors";
 import { forbiddenOrigin, isSameOrigin, jsonError } from "@/server/http";
 import { deletePushSubscription, savePushSubscription } from "@/server/services/notify";
 import { pushSubscriptionSchema } from "@/lib/validators";
+import { RATE_RULES, enforceRateLimit } from "@/server/services/rate-limit";
 
 /** GET → { publicKey } (VAPID public key for PushManager.subscribe). */
 export async function GET() {
@@ -17,6 +18,7 @@ export async function POST(req: NextRequest) {
   if (!isSameOrigin(req)) return forbiddenOrigin();
   try {
     const user = await requireUser();
+    await enforceRateLimit(prisma, RATE_RULES.pushSubscribe, user.id);
     const parsed = pushSubscriptionSchema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) throw new AppError("VALIDATION");
     await savePushSubscription(prisma, user.id, {

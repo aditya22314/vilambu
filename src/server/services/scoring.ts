@@ -43,15 +43,21 @@ export function meetsPriority(
 /**
  * Recompute a worker's cached counters + score from their claims (source of truth):
  * - attended: CHECKED_IN on COMPLETED events
- * - noShow:   NO_SHOW on COMPLETED events
- * - lateDrop: claims flagged lateDrop (any event)
+ * - noShow:   NO_SHOW on COMPLETED events, on claims the worker made (not manual adds)
+ * - lateDrop: claims flagged lateDrop (any event), except auto-releases of manual adds
  * Idempotent; safe to call any time (e.g. after supervisor corrections).
  */
 export async function recomputeWorkerScore(db: Db, userId: string) {
   const [attended, noShow, lateDrop] = await Promise.all([
     db.claim.count({ where: { userId, status: "CHECKED_IN", event: { status: "COMPLETED" } } }),
-    db.claim.count({ where: { userId, status: "NO_SHOW", event: { status: "COMPLETED" } } }),
-    db.claim.count({ where: { userId, lateDrop: true } }),
+    // Anti-abuse: a caterer can add anyone by phone without their consent, so penalties only
+    // count on claims the worker made themselves (a manual add can't be used to sink a score).
+    db.claim.count({
+      where: { userId, status: "NO_SHOW", addedManually: false, event: { status: "COMPLETED" } },
+    }),
+    db.claim.count({
+      where: { userId, lateDrop: true, NOT: { addedManually: true, status: "RELEASED" } },
+    }),
   ]);
   const score = computeScore({ attended, noShow, lateDrop });
   const res = await db.workerProfile.updateMany({

@@ -596,3 +596,58 @@ Tools are in `/home/claude/review/responsive/tools/` (`audit.mjs` + `inspect.js`
   by mistake (a `pkill -P` with an empty parent list) and restarted `next start -p 3000` from this
   build at the end. My own servers (:3005 dev, :3006 and :3007 prod, and the baseline worktree
   `/home/claude/vilambu-wt-before`) were stopped and removed.
+
+---
+
+## 7. Bug & security audit
+
+**Scope:** adversarial audit before the first Vercel deploy: authN/session, authZ/IDOR, input
+validation and injection, CSRF/CORS, abuse/rate limits, business-logic races and time zones,
+security headers/CSP, secrets and privacy, dependencies, production readiness. Full findings
+table, proofs and owner checklist: **`docs/SECURITY_AUDIT.md`**.
+
+**Status:** `npm run lint` ✅ · `npx tsc --noEmit` ✅ · `npm test` ✅ (157 tests, 10 files; +74, also
+green with `TZ=UTC`) · `npm run build` ✅ · `npm audit --omit=dev`: 0 vulnerabilities.
+Findings: 0 Critical, 4 High, 9 Medium, 17 Low, 8 Info. All Critical/High/Medium are fixed in code except
+the owner actions (Firebase SMS policy / App Check, env vars) and one product decision (score farming).
+Tools: `/home/claude/review/security/tools/` (`mint.mts` session token for a seed user,
+`csp-crawl.mjs`, `firebase-csp.mjs`, `flow.mjs`, `cancel.mjs`). The audit build ran from a temporary copy on :3011
+against a cloned DB (both removed afterwards). The `:3000` server was not touched.
+
+### What changed
+
+- **Rate limiting** (`src/server/services/rate-limit.ts`, table `RateLimit`): Postgres fixed window,
+  one atomic upsert per check, safe across serverless instances. Use `runAuthed(schema, input, fn,
+{ rateLimit: RATE_RULES.x })` for new actions; route handlers call `enforceRateLimit(prisma, rule,
+subject)`. Rows are purged by the daily billing cron (`purge-rate-limits` step).
+- **Sessions:** `User.sessionVersion` is in the JWT (`sv`). `revokeSessionAndClear()` (logout) and
+  account deletion bump it, which **logs out all devices**. `setSessionCookie(userId, sessionVersion)`.
+- **Firebase:** only `sign_in_provider === "phone"` tokens with `auth_time` ≤ 10 min are accepted.
+- **Headers:** `src/proxy.ts` (nonce CSP with `strict-dynamic`) plus `next.config.ts` `headers()` (HSTS,
+  nosniff, Referrer-Policy, Permissions-Policy `geolocation=(self)`, XFO DENY, COOP,
+  `poweredByHeader:false`, `/sw.js` no-cache). Builders are in `src/lib/security-headers.ts`. **If you add
+  a third-party script, iframe or API host, add it there**, or the browser will block it.
+- **Validation:** `safeNextPath()` (`src/lib/safe-next.ts`) for every `?next=`; push endpoints only
+  on real push services, max 5 per user (`isAllowedPushEndpoint`); `mapsUrl` must be a map link
+  (`isTrustedMapsUrl`, new field error `eventForm.MAPS_URL`); IST parser accepts seconds and rejects
+  impossible dates, and zone-less strings are never read in the server's zone.
+- **Business logic:** `cancelEvent` locks roles (race fixed). Reconfirm, mark-attendance and review
+  writes are conditional. Nobody can mark or approve their own attendance. **Score rule change:**
+  NO_SHOW on manual adds and auto-releases of manual adds don't count (stops consentless score
+  sinking). Owner to confirm.
+- **Privacy:** deleted users get a random `deleted:<hex>` phone, check-in GPS is wiped, sessions are revoked.
+  `logError()` (`src/server/log.ts`) redacts phones and tokens. Logout unsubscribes this device's push.
+- **Prod:** migrations prefer `DATABASE_URL_UNPOOLED`/`DIRECT_URL` (Neon pooler). Inngest dev mode is ignored
+  on `VERCEL_ENV=production`. SW `notificationclick` is same-origin only.
+- **Deps:** `overrides` for inngest→zod 4, grpc-js, effect, gaxios (see package.json).
+- **Tests:** `tests/security.test.ts`, `tests/actions-authz.test.ts`. The latter drives the real server
+  actions and route handlers with a mocked `next/headers` cookie jar; reuse it for future
+  action-level tests.
+
+### Notes for later agents
+
+- Migration `20261129113150_security_hardening` (sessionVersion + RateLimit) is applied to `vilambu`
+  and `vilambu_test`. `tests/helpers/db.ts` truncates `RateLimit` too.
+- `npm run build` in the repo rewrites `.next`, which the `:3000` server serves from. Restart it if
+  its pages 404 on chunks.
+- Owner checklist: "Before launch" in `docs/SECURITY_AUDIT.md`.

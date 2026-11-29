@@ -87,6 +87,7 @@ const KNOWN_CODES = [
   "PRIORITY_BOTH_OR_NONE",
   "WINDOW_GTE_LEAD",
   "DUPLICATE_ROLE",
+  "MAPS_URL",
 ] as const;
 
 /** Server field path → form field. */

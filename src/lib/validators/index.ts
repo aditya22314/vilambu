@@ -59,7 +59,30 @@ export const recordPaymentSchema = z.object({
   planTier: z.enum(["FOUNDING", "PRO"]).optional(),
 });
 
+/**
+ * Browser push services. The server POSTs to the endpoint, so anything else would let a user
+ * point our push sender at arbitrary hosts (blind SSRF / request reflection).
+ */
+const PUSH_HOST_SUFFIXES = [
+  "fcm.googleapis.com", // Chrome, Edge (Android), Samsung Internet, Opera
+  "android.googleapis.com",
+  "push.services.mozilla.com", // Firefox
+  "notify.windows.com", // Edge (Windows)
+  "push.apple.com", // Safari / iOS home-screen apps
+];
+
+export function isAllowedPushEndpoint(endpoint: string): boolean {
+  try {
+    const u = new URL(endpoint);
+    if (u.protocol !== "https:" || u.port || u.username || u.password) return false;
+    const h = u.hostname.toLowerCase();
+    return PUSH_HOST_SUFFIXES.some((s) => h === s || h.endsWith(`.${s}`));
+  } catch {
+    return false;
+  }
+}
+
 export const pushSubscriptionSchema = z.object({
-  endpoint: z.string().url().max(2000),
+  endpoint: z.string().url().max(2000).refine(isAllowedPushEndpoint, "PUSH_ENDPOINT"),
   keys: z.object({ p256dh: z.string().min(1).max(200), auth: z.string().min(1).max(100) }),
 });
