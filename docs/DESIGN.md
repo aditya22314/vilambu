@@ -27,6 +27,13 @@ SaaS template, and it has to read well in bright sun at a wedding venue on a ₹
    button, the language toggle and toasts). `ClientMessages` sends only the message namespaces a section's
    client components use (shift page HTML went from ~112 KB to ~46 KB).
 
+8. **Fits every screen** (see `docs/RESPONSIVE_REVIEW.md`). Use `px-gutter`/`bleed-gutter` for page gutters
+   (they clear the notch in landscape). Always give a grid a column template (`grid-cols-1`,
+   `minmax(0,…)`). Bottom action bars are `sticky` inside the page, never `fixed`. The header is
+   sticky only on screens ≥ 30em tall, and in-page bars that stick under it use `.sticky-below-header`.
+   Chips wrap rather than widen a row. Names are never truncated. Motion respects
+   `prefers-reduced-motion`.
+
 ## Tokens (`src/app/globals.css`)
 
 | Token                    | Value (oklch)       | Use                                     |

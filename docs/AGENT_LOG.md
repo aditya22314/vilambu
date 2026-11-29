@@ -512,3 +512,87 @@ mapUnavailable, addRole}`, `roster.{addBody, rejectedToast, lateDrop}`, and 18 `
   I did not change them.
 - The `:3000` next-server that was already running is not mine. I used `next dev` on :3001 and
   stopped it at the end.
+
+---
+
+## 5. Responsiveness
+
+**Scope:** every route and key state, at 320–1536 px, 360×640, 800×360 landscape, 200 % zoom,
+large system font, iPhone safe areas (portrait and landscape), reduced motion and an open soft
+keyboard, in ml and en. Also low-end Android performance. Business logic is unchanged. Full
+matrix, issue list and numbers: **`docs/RESPONSIVE_REVIEW.md`**.
+
+**Status:** `npm run lint` ✅ · `npx tsc --noEmit` ✅ · `npm test` ✅ (83) · `npm run build` ✅.
+The audit covers 1,696 cases (48 states × 2 locales × 16 modes). **Failing cases went from 226 to
+0**:
+
+| Problem                            | Before |                             After |
+| ---------------------------------- | -----: | --------------------------------: |
+| Cases with horizontal overflow     |     88 |                                 0 |
+| Covered targets                    |    151 |                                 0 |
+| Hidden sticky bars                 |     54 |                                 0 |
+| Overlapping or spilling text       |     48 |                                 0 |
+| Dialogs that don't fit             |      6 |                                 0 |
+| Fields covered by the keyboard bar |      4 |                                 0 |
+| Tap targets under 44 px            |    587 | 59 (the Leaflet drag marker only) |
+
+Tools are in `/home/claude/review/responsive/tools/` (`audit.mjs` + `inspect.js`, `states.mjs`,
+`stress.ts` long-text data, `perf.mjs`, `snap.mjs`/`pairs.sh`). Screenshots:
+`review/responsive/{before,after}/{shots,pairs}`.
+
+### What changed
+
+- **Grids:** every single-column grid now has `grid-cols-1`, and fr templates use `minmax(0,…)`.
+  The implicit `auto` column made the caterer dashboard scroll sideways by +300–576 px on phones
+  whenever a title or venue was long. Settings, the alert dialog, signup and landing had the same
+  bug.
+- **Shell (`site-shell.tsx`, `globals.css`):**
+  - New `px-gutter` and `bleed-gutter` utilities (`max(1rem, env(safe-area-inset-*))`) for the
+    notch in landscape.
+  - The header is sticky only when the viewport is ≥ 30em tall (not on landscape phones or at
+    200 % zoom).
+  - `scroll-padding-top` clears the header (the old `scroll-mt-*` were removed).
+  - Below a 17rem header width (large font) only the logo mark shows. `<Logo>` takes
+    `wordmarkClassName`, and the mark now carries the "Vilambu" label.
+- **Sticky, not fixed:** the event form's submit bar (`data-sticky-submit` adds
+  `scroll-padding-bottom` on mobile) and the dashboard "New event" FAB no longer cover the footer.
+  The roster search and filter bar uses `.sticky-below-header` (it was hidden under the header).
+  It sticks only on screens ≥ 700 px tall.
+- **Text:**
+  - `body { overflow-wrap: break-word }`; `anywhere` on `Button` and `Label`.
+  - Roster names wrap instead of truncating.
+  - `StatusChip` wraps inside the pill (`max-w-full`, `min-h-*`, no `shrink-0`).
+  - `ScoreBadge` is `shrink-0`.
+  - The `/me` score tiles become rows in a narrow card (container query).
+  - The shift-page roles bar wraps.
+  - The settings plan card wraps.
+  - Dashboard venues get a 2-line clamp; team names wrap.
+- **Dialogs:** the alert dialog scrolls inside `100dvh − 1.5rem`, has explicit columns and safe
+  insets. The share sheet's tabs and "Copy link" are 44 px, and the link is shown in full.
+- **Admin:** the table shows only at ≥ 1280. Tablets get the card grid, and row buttons are 44 px.
+- **Leaflet:** zoom controls are 44 px. The map (42 KB JS) initialises only when it is within
+  300 px of the screen.
+- **Reduced motion:** a global rule removes slides, ping and pulse. Spinners keep turning,
+  slowed to 1.5 s.
+- **Performance:**
+  - `experimental.inlineCss: true`: on CPU 4× + Slow 3G, FCP 5.4 → 2.4 s and LCP 5.9 → 2.9–3.7 s.
+    The cost is +45 KB HTML and hydration about 1 s later. The trade-off is in
+    RESPONSIVE_REVIEW.md; remove the flag to revert.
+  - The language button's "മലയാളം" uses the display face, so English pages skip Noto Sans
+    Malayalam: fonts 225 → 137 KB.
+  - `/c/events/new` JS: 252 → 211 KB.
+
+### Notes for later agents
+
+- **Layout rules:**
+  - Use `px-gutter`/`bleed-gutter` instead of `px-4`/`-mx-4` on full-width chrome.
+  - Always give grids a column template.
+  - Bottom action bars should be `sticky` inside the page.
+  - Custom position classes live in `@layer components`, so `sm:static` and similar still
+    override them.
+- **Recommendations not done (design decisions):** fonts (222 KB) are now the largest download
+  on worker pages and delay hydration on 2G/3G. The options are in RESPONSIVE_REVIEW.md "Not done".
+- **Housekeeping:** a `next-server` on :3000 was running when this session started. I stopped it
+  by mistake (a `pkill -P` with an empty parent list) and restarted `next start -p 3000` from this
+  build at the end. My own servers (:3005 dev, :3006 and :3007 prod, and the baseline worktree
+  `/home/claude/vilambu-wt-before`) were stopped and removed.

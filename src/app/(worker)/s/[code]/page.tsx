@@ -246,9 +246,9 @@ export default async function ShiftPage({ params }: { params: Promise<{ code: st
         {showRoles && (
           <a
             href="#roles"
-            className="bg-leaf-soft border-primary/25 text-secondary-foreground sticky bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-20 flex min-h-13 items-center justify-between gap-2 rounded-2xl border px-4 py-2 shadow-[var(--shadow-lift)]"
+            className="bg-leaf-soft border-primary/25 text-secondary-foreground sticky bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-20 flex min-h-13 flex-wrap items-center justify-between gap-x-2 rounded-2xl border px-4 py-2 shadow-[var(--shadow-lift)]"
           >
-            <h2 id="roles-title" className="min-w-0 text-base leading-snug font-semibold">
+            <h2 id="roles-title" className="text-base leading-snug font-semibold">
               {t("shift.roles")}
             </h2>
             <span className="tabular inline-flex shrink-0 items-center gap-1.5 font-bold">

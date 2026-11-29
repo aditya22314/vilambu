@@ -120,7 +120,9 @@ export default async function MePage() {
             <span className="min-w-0 font-semibold">{t("me.score")}</span>
             <ScoreBadge score={p?.score} size="lg" />
           </div>
-          <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
+          {/* Three tiles; on a very narrow card (large system font) they become label · value rows
+              so Malayalam labels never break mid-word. */}
+          <dl className="mt-3 grid grid-cols-3 gap-2 text-center @max-[16rem]:grid-cols-1 @max-[16rem]:text-left">
             {(
               [
                 ["attended", p?.attended ?? 0],
@@ -128,11 +130,14 @@ export default async function MePage() {
                 ["lateDrops", p?.lateDrop ?? 0],
               ] as const
             ).map(([k, v]) => (
-              <div key={k} className="bg-card min-w-0 rounded-xl border px-1.5 py-2">
-                <dd className="font-display tabular text-xl font-bold">{v}</dd>
-                <dt className="text-muted-foreground text-xs leading-snug font-semibold [overflow-wrap:anywhere]">
+              <div
+                key={k}
+                className="bg-card flex min-w-0 flex-col-reverse rounded-xl border px-1.5 py-2 @max-[16rem]:flex-row @max-[16rem]:items-center @max-[16rem]:justify-between @max-[16rem]:gap-3 @max-[16rem]:px-3"
+              >
+                <dt className="text-muted-foreground text-xs leading-snug font-semibold">
                   {t(`me.${k}`)}
                 </dt>
+                <dd className="font-display tabular text-xl font-bold">{v}</dd>
               </div>
             ))}
           </dl>
