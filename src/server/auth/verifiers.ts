@@ -5,7 +5,7 @@ import { isE164, normalizeIndianPhone } from "@/lib/phone";
 
 /**
  * Pluggable phone verification for POST /api/auth/session.
- * - FirebaseVerifier: body { idToken } — Firebase Phone Auth ID token verified with firebase-admin.
+ * - FirebaseVerifier: body { idToken } — Firebase Phone Auth ID token verified against Google's public keys (see firebase-admin.ts).
  * - DevBypassVerifier: body { phone, otp: "000000" } — only when AUTH_DEV_BYPASS=true and
  *   NODE_ENV !== "production".
  */
@@ -33,11 +33,8 @@ export class DevBypassVerifier implements PhoneVerifier {
 }
 
 export function firebaseAdminConfigured(): boolean {
-  return Boolean(
-    process.env.FIREBASE_ADMIN_PROJECT_ID &&
-    process.env.FIREBASE_ADMIN_CLIENT_EMAIL &&
-    process.env.FIREBASE_ADMIN_PRIVATE_KEY,
-  );
+  // Token verification only needs the project ID (Google's public keys verify the signature).
+  return Boolean(process.env.FIREBASE_ADMIN_PROJECT_ID);
 }
 
 /** A Firebase sign-in older than this can't be exchanged for a session. */
