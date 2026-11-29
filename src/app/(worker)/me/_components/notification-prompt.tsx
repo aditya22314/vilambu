@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useTranslations } from "next-intl";
 import { BellRing, Share } from "lucide-react";
 import { toast } from "sonner";
@@ -29,7 +29,9 @@ const subscribe = () => () => {};
 export function NotificationPrompt() {
   const t = useTranslations("me");
   const env = useSyncExternalStore(subscribe, detect, () => "default" as Env);
-  if (env === "granted" || env === "unsupported") return null;
+  const [done, setDone] = useState(false);
+  const [busy, setBusy] = useState(false);
+  if (done || env === "granted" || env === "unsupported") return null;
   return (
     <section className="border-turmeric/60 bg-turmeric/12 rounded-2xl border p-4">
       <div className="flex gap-3">
@@ -50,9 +52,17 @@ export function NotificationPrompt() {
         <Button
           variant="turmeric"
           className="mt-3 w-full"
+          disabled={busy}
           onClick={async () => {
-            const r = await enableNotifications();
-            if (r === "not-wired") toast.info(t("notificationsSoon"));
+            setBusy(true);
+            const r = await enableNotifications().catch(() => "error" as const);
+            setBusy(false);
+            if (r === "enabled") {
+              toast.success(t("notificationsOn"));
+              setDone(true);
+            } else if (r === "denied") toast.error(t("notificationsDenied"));
+            else if (r === "not-wired") toast.info(t("notificationsSoon"));
+            else toast.error(t("notificationsError"));
           }}
         >
           <BellRing aria-hidden />

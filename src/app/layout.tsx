@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { getLocale } from "next-intl/server";
 import { Toaster } from "@/components/ui/sonner";
 import { ClientMessages } from "@/components/client-messages";
+import { SwRegister } from "@/components/sw-register";
 // Self-hosted fonts (no Google Fonts at runtime). Subsets load only for glyphs on the page.
 import "@fontsource-variable/figtree/wght.css";
 import "@fontsource-variable/noto-sans-malayalam/wght.css";
@@ -33,6 +34,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           {children}
           <Toaster position="top-center" richColors={false} closeButton />
         </ClientMessages>
+        <SwRegister />
       </body>
     </html>
   );

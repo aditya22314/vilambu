@@ -192,7 +192,10 @@
     "catererDashboard": "Caterer dashboard",
     "areCaterer": "Run a catering business?",
     "areCatererLink": "Start a free trial",
-    "todoSpotOpenedTitle": "A spot opened for you — {title}"
+    "todoSpotOpenedTitle": "A spot opened for you — {title}",
+    "notificationsOn": "Reminders are on. We'll ping you before each shift.",
+    "notificationsDenied": "Notifications are blocked. Allow them in your browser settings to get reminders.",
+    "notificationsError": "Couldn't turn on reminders. Please try again."
   },
   "claim": {
     "stillComingTitle": "Are you still coming?",
