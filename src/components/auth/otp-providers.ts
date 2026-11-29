@@ -75,6 +75,8 @@ async function firebaseAuth() {
 function mapFirebaseError(e: unknown): OtpError {
   if (e instanceof OtpError) return e;
   const code = (e as { code?: string })?.code ?? "";
+  // Firebase error codes carry no personal data; logging them makes login failures diagnosable.
+  console.warn("[vilambu-auth]", code || (e as Error)?.message);
   if (code.includes("invalid-verification-code") || code.includes("code-expired"))
     return new OtpError("INVALID_OTP");
   if (code.includes("invalid-phone-number")) return new OtpError("INVALID_PHONE");
