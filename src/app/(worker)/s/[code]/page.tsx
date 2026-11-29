@@ -5,18 +5,22 @@ import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import {
   ArrowRight,
+  Ban,
   Bus,
+  ChevronDown,
   Clock,
+  Flag,
   MapPin,
   NotebookText,
+  PauseCircle,
   Shirt,
   Sparkles,
-  TriangleAlert,
 } from "lucide-react";
 import { DateTile } from "@/components/date-tile";
 import { FillMeter } from "@/components/fill-meter";
 import { InfoRow } from "@/components/info-row";
-import { StatusChip } from "@/components/status-chip";
+import { StatusChip, type ChipStatus } from "@/components/status-chip";
+import { claimChip } from "@/lib/claim-ui";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { formatDate, formatTime } from "@/lib/time";
@@ -66,130 +70,195 @@ export default async function ShiftPage({ params }: { params: Promise<{ code: st
   const notYetOpen = eligibility.reason === "EVENT_NOT_STARTED_CLAIMS";
   const hours = durationHours(event.reportAt, event.endAt);
 
+  const showRoles = !myClaim && !closedKey;
+  const pays = data.roles.map((r) => r.payPerHead);
+  const payRange =
+    pays.length === 0
+      ? null
+      : Math.min(...pays) === Math.max(...pays)
+        ? t("shift.pay", { amount: Math.min(...pays) })
+        : `${t("shift.pay", { amount: Math.min(...pays) })}–${Math.max(...pays)}`;
+  const myChip: ChipStatus | null = myClaim ? claimChip(myClaim, now) : null;
+  const closedTone =
+    event.status === "CANCELLED" ? "bad" : event.status === "CLOSED" ? "wait" : "gone";
+  const ClosedIcon =
+    event.status === "CANCELLED" ? Ban : event.status === "CLOSED" ? PauseCircle : Flag;
+
   return (
     <div className="space-y-5">
-      {/* Ticket */}
-      <article className="bg-card overflow-hidden rounded-3xl border shadow-[var(--shadow-lift)]">
-        <div className="bg-leaf-veins text-primary-foreground px-5 pt-5 pb-6">
-          <p className="text-sm font-semibold text-white/85">
-            {data.caterer.name} <span className="text-turmeric">·</span> {t("shift.needsStaff")}
-          </p>
-          <h1 className="mt-1 text-[1.75rem] leading-tight font-semibold text-white">
-            {event.title}
-          </h1>
-          <div className="mt-4 flex items-center gap-4">
-            <DateTile date={event.reportAt} locale={locale} tone="dark" />
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-white/85">
-                {formatLongDate(event.reportAt, locale)}
-              </p>
-              <dl className="mt-1.5 flex items-end gap-3">
-                <div>
-                  <dt className="text-xs font-semibold text-white/70">{t("shift.report")}</dt>
-                  <dd className="tabular text-xl leading-tight font-bold whitespace-nowrap text-white">
-                    {formatTime(event.reportAt, locale)}
-                  </dd>
-                </div>
-                <span className="pb-0.5 text-lg text-white/50" aria-hidden>
-                  →
+      {/*
+        Ticket + roles header share a wrapper so the header can be `sticky bottom`: on a phone the
+        ticket fills the first screen, and the bar floats at the bottom ("Pick your role ↓") until
+        the roles scroll into view, where it settles in place as the section title. No JS.
+      */}
+      <div className="space-y-5">
+        <article className="bg-card overflow-hidden rounded-3xl border shadow-[var(--shadow-lift)]">
+          <div className="bg-leaf-veins text-primary-foreground px-5 pt-5 pb-6">
+            <p className="text-sm font-semibold text-white/85">
+              {data.caterer.name} <span className="text-turmeric">·</span> {t("shift.needsStaff")}
+            </p>
+            <h1 className="mt-1 text-[1.75rem] leading-tight font-semibold text-white">
+              {event.title}
+            </h1>
+            <div className="mt-4 flex items-center gap-4">
+              <DateTile date={event.reportAt} locale={locale} tone="dark" />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium text-white/85">
+                  {formatLongDate(event.reportAt, locale)}
+                </p>
+                <dl className="mt-1.5 flex items-end gap-3">
+                  <div>
+                    <dt className="text-xs font-semibold text-white/70">{t("shift.report")}</dt>
+                    <dd className="tabular text-xl leading-tight font-bold whitespace-nowrap text-white">
+                      {formatTime(event.reportAt, locale)}
+                    </dd>
+                  </div>
+                  <span className="pb-0.5 text-lg text-white/50" aria-hidden>
+                    →
+                  </span>
+                  <div>
+                    <dt className="text-xs font-semibold text-white/70">{t("shift.ends")}</dt>
+                    <dd className="tabular text-xl leading-tight font-bold whitespace-nowrap text-white">
+                      {formatTime(event.endAt, locale)}
+                    </dd>
+                  </div>
+                </dl>
+                <p className="mt-1 text-xs font-semibold text-white/70">
+                  {t("shift.duration", { hours: String(hours) })}
+                </p>
+              </div>
+            </div>
+          </div>
+          <div className="ticket-perf h-3 bg-transparent" aria-hidden />
+          <div className="space-y-4 px-5 pt-2 pb-5">
+            <InfoRow icon={MapPin} label={t("shift.venue")}>
+              <span className="block">{event.venueName}</span>
+              {event.venueAddress && (
+                <span className="text-muted-foreground block text-sm font-normal">
+                  {event.venueAddress}
                 </span>
-                <div>
-                  <dt className="text-xs font-semibold text-white/70">{t("shift.ends")}</dt>
-                  <dd className="tabular text-xl leading-tight font-bold whitespace-nowrap text-white">
-                    {formatTime(event.endAt, locale)}
-                  </dd>
-                </div>
-              </dl>
-              <p className="mt-1 text-xs font-semibold text-white/70">
-                {t("shift.duration", { hours: String(hours) })}
+              )}
+              <a
+                href={venueMapHref(event)}
+                target="_blank"
+                rel="noreferrer"
+                className="text-primary mt-0.5 -mb-1 inline-flex min-h-11 items-center gap-1 text-sm font-semibold underline underline-offset-4"
+              >
+                {t("shift.openMap")}
+                <ArrowRight className="size-4" aria-hidden />
+              </a>
+            </InfoRow>
+            <InfoRow icon={Bus} label={t("shift.drop")} emphasis>
+              {event.dropNote ?? (
+                <span className="text-attn font-semibold">{t("shift.dropNone")}</span>
+              )}
+            </InfoRow>
+            {event.dressCode && (
+              <InfoRow icon={Shirt} label={t("shift.dressCode")}>
+                {event.dressCode}
+              </InfoRow>
+            )}
+            {event.notes && (
+              <InfoRow icon={NotebookText} label={t("shift.notes")}>
+                <span className="whitespace-pre-line">{event.notes}</span>
+              </InfoRow>
+            )}
+          </div>
+        </article>
+
+        {/* Already booked: tone and words follow the claim, so a waitlist never looks like a booking */}
+        {myClaim && myChip && (
+          <Link
+            href={`/me/claims/${myClaim.id}`}
+            className={cn(
+              "flex flex-wrap items-center gap-3 rounded-2xl border p-4 transition-colors",
+              BOOKED_TONE[myChip] ?? BOOKED_TONE.CONFIRMED,
+            )}
+          >
+            <div className="min-w-[13rem] flex-1 space-y-1.5">
+              <StatusChip
+                status={myChip}
+                label={
+                  myChip === "NEEDS_RECONFIRM" && myClaim.reconfirmDeadline
+                    ? t("me.confirmBy", { time: formatTime(myClaim.reconfirmDeadline, locale) })
+                    : undefined
+                }
+              />
+              <p className="font-semibold">
+                {myChip === "WAITLISTED"
+                  ? `${t("shift.youAreWaitlisted", { position: myClaim.waitlistPosition ?? 1 })}${myRole ? ` · ${myRole.name}` : ""}`
+                  : myChip === "NEEDS_RECONFIRM"
+                    ? t("claim.stillComingTitle")
+                    : myChip === "RELEASED"
+                      ? t("claim.releasedBody")
+                      : myChip === "CANCELLED"
+                        ? t("claim.cancelledBody")
+                        : myChip === "NO_SHOW"
+                          ? t("claim.noShowBody")
+                          : myRole
+                            ? t("shift.yourSpot", { role: myRole.name })
+                            : t("shift.youAreIn")}
+              </p>
+              {myChip === "WAITLISTED" && (
+                <p className="text-[0.95rem]">{t("claim.waitlistBody")}</p>
+              )}
+            </div>
+            <span className="text-primary inline-flex min-h-11 items-center gap-1 text-sm font-bold">
+              {t("shift.viewMySpot")}
+              <ArrowRight className="size-4" aria-hidden />
+            </span>
+          </Link>
+        )}
+
+        {/* Priority window */}
+        {eligibility.opensForEveryoneAt && !closedKey && (
+          <div className="border-turmeric bg-turmeric/15 flex gap-3 rounded-2xl border p-4">
+            <Sparkles className="text-turmeric-ink mt-0.5 size-5 shrink-0" aria-hidden />
+            <div>
+              <p className="text-turmeric-ink font-semibold">{t("shift.priorityTitle")}</p>
+              <p className="text-[0.95rem]">{t("shift.priorityBody")}</p>
+              <p className="mt-1 font-bold">
+                {t("shift.opensForEveryoneAt", {
+                  time: formatTime(eligibility.opensForEveryoneAt, locale),
+                })}
               </p>
             </div>
           </div>
-        </div>
-        <div className="ticket-perf h-3 bg-transparent" aria-hidden />
-        <div className="space-y-4 px-5 pt-2 pb-5">
-          <InfoRow icon={MapPin} label={t("shift.venue")}>
-            <span className="block">{event.venueName}</span>
-            {event.venueAddress && (
-              <span className="text-muted-foreground block text-sm font-normal">
-                {event.venueAddress}
-              </span>
-            )}
-            <a
-              href={venueMapHref(event)}
-              target="_blank"
-              rel="noreferrer"
-              className="text-primary mt-1 inline-flex min-h-9 items-center gap-1 text-sm font-semibold underline underline-offset-4"
-            >
-              {t("shift.openMap")}
-              <ArrowRight className="size-4" aria-hidden />
-            </a>
-          </InfoRow>
-          <InfoRow icon={Bus} label={t("shift.drop")} emphasis>
-            {event.dropNote ?? (
-              <span className="text-attn font-semibold">{t("shift.dropNone")}</span>
-            )}
-          </InfoRow>
-          {event.dressCode && (
-            <InfoRow icon={Shirt} label={t("shift.dressCode")}>
-              {event.dressCode}
-            </InfoRow>
-          )}
-          {event.notes && (
-            <InfoRow icon={NotebookText} label={t("shift.notes")}>
-              <span className="whitespace-pre-line">{event.notes}</span>
-            </InfoRow>
-          )}
-        </div>
-      </article>
+        )}
 
-      {/* Already booked */}
-      {myClaim && (
-        <Link
-          href={`/me/claims/${myClaim.id}`}
-          className="border-ok/30 bg-ok-soft hover:border-ok/60 flex flex-wrap items-center gap-3 rounded-2xl border p-4 transition-colors"
-        >
-          <div className="min-w-[13rem] flex-1 space-y-1.5">
-            <StatusChip status={myClaim.status} />
-            <p className="font-semibold">
-              {myRole ? t("shift.yourSpot", { role: myRole.name }) : t("shift.youAreIn")}
-            </p>
-          </div>
-          <span className="text-primary inline-flex items-center gap-1 text-sm font-bold">
-            {t("shift.viewMySpot")}
-            <ArrowRight className="size-4" aria-hidden />
-          </span>
-        </Link>
-      )}
-
-      {/* Priority window */}
-      {eligibility.opensForEveryoneAt && !closedKey && (
-        <div className="border-turmeric bg-turmeric/15 flex gap-3 rounded-2xl border p-4">
-          <Sparkles className="text-turmeric-ink mt-0.5 size-5 shrink-0" aria-hidden />
-          <div>
-            <p className="text-turmeric-ink font-semibold">{t("shift.priorityTitle")}</p>
-            <p className="text-[0.95rem]">{t("shift.priorityBody")}</p>
-            <p className="mt-1 font-bold">
-              {t("shift.opensForEveryoneAt", {
-                time: formatTime(eligibility.opensForEveryoneAt, locale),
-              })}
-            </p>
-          </div>
-        </div>
-      )}
+        {showRoles && (
+          <a
+            href="#roles"
+            className="bg-leaf-soft border-primary/25 text-secondary-foreground sticky bottom-3 z-20 flex min-h-13 items-center justify-between gap-2 rounded-2xl border px-4 py-2 shadow-[var(--shadow-lift)]"
+          >
+            <h2 id="roles-title" className="text-base leading-snug font-semibold">
+              {t("shift.roles")}
+            </h2>
+            <span className="tabular inline-flex shrink-0 items-center gap-1.5 font-bold">
+              {payRange}
+              <ChevronDown className="size-5" aria-hidden />
+            </span>
+          </a>
+        )}
+      </div>
 
       {closedKey && (
-        <div className="border-bad/30 bg-bad-soft text-bad flex items-center gap-3 rounded-2xl border p-4 font-semibold">
-          <TriangleAlert className="size-5 shrink-0" aria-hidden />
+        <div
+          role="status"
+          className={cn(
+            "flex items-center gap-3 rounded-2xl border p-4 font-semibold",
+            closedTone === "bad" && "border-bad/30 bg-bad-soft text-bad",
+            closedTone === "wait" && "border-wait/30 bg-wait-soft text-wait",
+            closedTone === "gone" && "border-gone/20 bg-gone-soft text-gone",
+          )}
+        >
+          <ClosedIcon className="size-5 shrink-0" aria-hidden />
           {t(closedKey)}
         </div>
       )}
 
-      {!myClaim && !closedKey && (
-        <section aria-labelledby="roles-title" className="space-y-3">
-          <h2 id="roles-title" className="text-lg font-semibold">
-            {t("shift.roles")}
-          </h2>
+      {showRoles && (
+        <section id="roles" aria-labelledby="roles-title" className="-mt-2 scroll-mt-20 space-y-3">
           {eligibility.reason === "UNAUTHENTICATED" && (
             <p className="text-muted-foreground text-[0.95rem]">{t("shift.loginHint")}</p>
           )}
@@ -261,16 +330,12 @@ export default async function ShiftPage({ params }: { params: Promise<{ code: st
                         {t("shift.finishProfile")}
                       </Link>
                     ) : priorityBlocked && eligibility.opensForEveryoneAt ? (
-                      <button
-                        type="button"
-                        disabled
-                        className={cn(buttonVariants({ size: "lg", variant: "outline" }), "w-full")}
-                      >
-                        <Clock aria-hidden />
+                      <p className="border-wait/35 bg-wait-soft text-wait flex min-h-13 items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-2 text-center font-semibold">
+                        <Clock className="size-5 shrink-0" aria-hidden />
                         {t("shift.opensForEveryoneAt", {
                           time: formatTime(eligibility.opensForEveryoneAt, locale),
                         })}
-                      </button>
+                      </p>
                     ) : eligibility.canClaim ? (
                       <ClaimButton
                         roleId={r.id}
@@ -295,3 +360,16 @@ export default async function ShiftPage({ params }: { params: Promise<{ code: st
     </div>
   );
 }
+
+/** Panel colour for the "you already have a claim" banner, by chip. */
+const BOOKED_TONE: Partial<Record<ChipStatus, string>> = {
+  CONFIRMED: "border-ok/30 bg-ok-soft hover:border-ok/60",
+  RECONFIRMED: "border-ok/30 bg-ok-soft hover:border-ok/60",
+  CHECKED_IN: "border-info/30 bg-info-soft hover:border-info/60",
+  FLAGGED: "border-attn/40 bg-attn-soft border-dashed hover:border-attn/70",
+  NEEDS_RECONFIRM: "border-attn/40 bg-attn-soft border-dashed hover:border-attn/70",
+  WAITLISTED: "border-wait/30 bg-wait-soft hover:border-wait/60",
+  RELEASED: "border-gone/25 bg-gone-soft hover:border-gone/50",
+  CANCELLED: "border-gone/25 bg-gone-soft hover:border-gone/50",
+  NO_SHOW: "border-bad/30 bg-bad-soft hover:border-bad/60",
+};

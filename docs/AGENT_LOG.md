@@ -365,3 +365,61 @@ still the English `AREAS`. The Malayalam is written to sound natural, not transl
   Removing the Toaster or radix from the shell would only trim a few KB.
 - **Dark theme** is not designed.
 - `npm run dev` rewrites the agent-rules block in `AGENTS.md`; there is no diff this session.
+
+---
+
+## 3. Design reviewer
+
+**Scope:** an independent critique of every screen in ml and en, at 360 px and at 1280 px for caterer,
+admin and landing, in all key states. Then fixes for every P0 and P1 and the cheap P2s. Business logic is
+untouched.
+Full critique with screenshot references: **`docs/DESIGN_REVIEW.md`**.
+
+**Status:** `npm run lint` ✅ · `npx tsc --noEmit` ✅ · `npm test` ✅ (69) · `npm run build` ✅.
+Screenshots: `/home/claude/review/design/{before,after}/` (86 each). Contrast and tap-target audit:
+`review/design/audit-{before,after}.txt`. Text contrast failures went from 4 to 0; all four were disabled
+states that carried information. Review tooling lives outside the repo in `review/tools/` (`states.ts`
+builds the extra states on top of the seed, `shoot.mjs` takes the screenshots, `audit.mjs` runs the
+contrast and tap-target checks).
+
+### Fixed
+
+- **P0 shift page:** the "already claimed" banner tone and copy now follow the claim chip. A waitlist claim
+  shows the wait tone and "#2 on the waitlist", a pending reconfirm shows the attention tone and "Confirm
+  by …", and released, cancelled or no-show claims show their own sentence instead of a green "Your spot".
+  `getShiftPage().myClaim` gained `waitlistPosition`, `checkInFlagged` and `createdAt` (read-only).
+- **P0 live roster:** after `reportAt`, confirmed or reconfirmed people who haven't checked in are grouped
+  as **"Not here yet"** (new `NOT_ARRIVED` chip, inline **Call** button), and the stat strip swaps
+  "Reconfirmed" for "Not here yet". This is display grouping only.
+- **P1:** a sticky "Pick your role ↓" bar puts the shift page's primary action on the first screen (no
+  JS). `/me` has a to-do card on top (reply to the reconfirm / I've arrived), upcoming shifts come before
+  the reminders prompt, and the user's name is no longer truncated. The landing hero CTAs no longer
+  overlap the phone mock at desktop width. Onboarding no longer uses a disabled-until-valid button
+  (2.74:1); errors show on submit. The priority-window "Opens for everyone at …" is a notice at full
+  contrast, no longer a disabled button. Roster row actions are 44 px. The mobile dashboard's
+  past-events rows are readable, and `/me` titles are clamped to 2 lines instead of truncated.
+- **P2:** "started" is no longer shown as a red error. Back, map and footer links are ≥ 44 px. Time
+  ranges don't break mid-range. The expired caterer's empty-state copy is fixed. The price is in the
+  landing hero note and the contact number is formatted. Dashboard cards show "Happening now". The
+  shift-page link is an outline button. FAB padding is fixed. The Malayalam plan price reads
+  "₹499 / മാസം".
+
+### New i18n keys (en + ml)
+
+`status.NOT_ARRIVED`, `roster.groupMissing`, `roster.statMissing`, `me.todoReplyTitle`,
+`me.todoReply`, `me.todoArriveTitle`, `onboarding.areaRequired`, `onboarding.checksRequired`,
+`caterer.liveNow`, `caterer.noEventsExpiredHint`. `landing.ctaNote` now takes `{amount}`, and
+`settings.perMonth` (ml) changed word order. **Owner to review** the new Malayalam strings.
+
+### Deferred (see DESIGN_REVIEW.md, P2 items 21–27)
+
+Em dash orphaned at the start of a line in balanced titles. A redundant status card on the reconfirm
+claim page. Leaflet zoom controls at 30 px. The Malayalam share-sheet link field truncates. Generic
+disabled opacity. Desktop landing CTAs stack instead of sitting side by side.
+
+### Notes for later agents
+
+- `docs/DESIGN.md` gained two rules (don't disable-to-validate; 44 px list icon buttons) and the sticky
+  roles header, to-do card and "Not here yet" roster patterns.
+- A `next-server` was already listening on :3000 when this session started (not started by this agent);
+  the review used `next dev` on :3001.

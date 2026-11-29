@@ -42,19 +42,33 @@ import type { EventStatus, RosterClaim, RosterMeta, RosterRole } from "./types";
 
 const POLL_MS = 5000;
 
-type GroupKey = "attention" | "arrived" | "coming" | "confirmed" | "waitlist" | "gone";
+type GroupKey = "attention" | "missing" | "arrived" | "coming" | "confirmed" | "waitlist" | "gone";
 
-function groupOf(c: RosterClaim): GroupKey {
+/**
+ * Display grouping only. Once report time has passed, anyone still holding a spot without
+ * checking in is "not here yet" — the supervisor's main question at the venue.
+ */
+function groupOf(c: RosterClaim, started: boolean): GroupKey {
   if (c.status === "CHECKED_IN") return c.checkInFlagged ? "attention" : "arrived";
+  if (started && (c.status === "CONFIRMED" || c.status === "RECONFIRMED")) return "missing";
   if (c.status === "CONFIRMED") return c.reconfirmDeadline ? "attention" : "confirmed";
   if (c.status === "RECONFIRMED") return "coming";
   if (c.status === "WAITLISTED") return "waitlist";
   return "gone";
 }
 
-const GROUP_ORDER: GroupKey[] = ["attention", "arrived", "coming", "confirmed", "waitlist", "gone"];
+const GROUP_ORDER: GroupKey[] = [
+  "attention",
+  "missing",
+  "arrived",
+  "coming",
+  "confirmed",
+  "waitlist",
+  "gone",
+];
 const GROUP_LABEL = {
   attention: "groupAttention",
+  missing: "groupMissing",
   arrived: "groupArrived",
   coming: "groupComing",
   confirmed: "groupConfirmed",
@@ -130,17 +144,21 @@ export function RosterView({
     };
   }, [refresh]);
 
+  const started = now >= new Date(meta.reportAt).getTime();
   const totals = useMemo(() => {
     const sum = (f: (r: RosterRole) => number) => roles.reduce((s, r) => s + f(r), 0);
+    const inGroup = (g: GroupKey) =>
+      sum((r) => r.claims.filter((c) => groupOf(c, started) === g).length);
     return {
       filled: sum((r) => Math.min(r.counts.filled, r.headcount)),
       headcount: sum((r) => r.headcount),
       coming: sum((r) => r.counts.reconfirmed),
       arrived: sum((r) => r.counts.checkedIn),
       waitlist: sum((r) => r.counts.waitlisted),
-      attention: sum((r) => r.claims.filter((c) => groupOf(c) === "attention").length),
+      attention: inGroup("attention"),
+      missing: inGroup("missing"),
     };
-  }, [roles]);
+  }, [roles, started]);
 
   const attendanceOpen =
     now >= new Date(meta.reportAt).getTime() - HOUR &&
@@ -181,7 +199,15 @@ export function RosterView({
             value={`${totals.filled}/${totals.headcount}`}
             tone="leaf"
           />
-          <Stat label={t("roster.statComing")} value={totals.coming} tone="ok" />
+          {started ? (
+            <Stat
+              label={t("roster.statMissing")}
+              value={totals.missing}
+              tone={totals.missing ? "attn" : "plain"}
+            />
+          ) : (
+            <Stat label={t("roster.statComing")} value={totals.coming} tone="ok" />
+          )}
           <Stat label={t("roster.statArrived")} value={totals.arrived} tone="info" />
           <Stat label={t("roster.statWaitlist")} value={totals.waitlist} tone="wait" />
           <Stat
@@ -201,6 +227,7 @@ export function RosterView({
             role={r}
             locale={locale}
             now={now}
+            started={started}
             onSelect={setSelectedId}
             onChanged={refresh}
           />
@@ -261,12 +288,14 @@ function RoleBlock({
   role,
   locale,
   now,
+  started,
   onSelect,
   onChanged,
 }: {
   role: RosterRole;
   locale: string;
   now: number;
+  started: boolean;
   onSelect: (id: string) => void;
   onChanged: () => void;
 }) {
@@ -275,11 +304,11 @@ function RoleBlock({
   const groups = useMemo(() => {
     const g = new Map<GroupKey, RosterClaim[]>();
     for (const c of role.claims) {
-      const k = groupOf(c);
+      const k = groupOf(c, started);
       g.set(k, [...(g.get(k) ?? []), c]);
     }
     return g;
-  }, [role.claims]);
+  }, [role.claims, started]);
   const waitlistIds = (groups.get("waitlist") ?? []).map((c) => c.id);
 
   return (
@@ -313,29 +342,33 @@ function RoleBlock({
             const collapsed = k === "gone" && !showGone;
             return (
               <div key={k}>
-                <button
-                  type="button"
-                  disabled={k !== "gone"}
-                  onClick={() => setShowGone((s) => !s)}
-                  aria-expanded={k === "gone" ? showGone : undefined}
-                  className={cn(
-                    "flex w-full items-center justify-between px-4 py-2 text-left text-xs font-bold tracking-wide",
-                    k === "attention"
-                      ? "bg-attn-soft text-attn"
-                      : "bg-muted/60 text-muted-foreground",
-                    k === "gone" && "min-h-11 cursor-pointer",
-                  )}
-                >
-                  <span>
-                    {t(`roster.${GROUP_LABEL[k]}`)} · {list.length}
-                  </span>
-                  {k === "gone" && (
+                {k === "gone" ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowGone((s) => !s)}
+                    aria-expanded={showGone}
+                    className="bg-muted/60 text-muted-foreground hover:bg-muted flex min-h-11 w-full cursor-pointer items-center justify-between px-4 py-2 text-left text-xs font-bold"
+                  >
+                    <span>
+                      {t(`roster.${GROUP_LABEL[k]}`)} · {list.length}
+                    </span>
                     <ChevronDown
                       className={cn("size-4 transition-transform", showGone && "rotate-180")}
                       aria-hidden
                     />
-                  )}
-                </button>
+                  </button>
+                ) : (
+                  <h3
+                    className={cn(
+                      "flex items-center px-4 py-2 font-sans text-xs leading-normal font-bold",
+                      k === "attention" || k === "missing"
+                        ? "bg-attn-soft text-attn"
+                        : "bg-muted/60 text-muted-foreground",
+                    )}
+                  >
+                    {t(`roster.${GROUP_LABEL[k]}`)} · {list.length}
+                  </h3>
+                )}
                 {!collapsed && (
                   <ul className="divide-y">
                     {list.map((c) => (
@@ -344,6 +377,7 @@ function RoleBlock({
                         claim={c}
                         locale={locale}
                         now={now}
+                        missing={k === "missing"}
                         waitlistPos={k === "waitlist" ? waitlistIds.indexOf(c.id) + 1 : null}
                         onSelect={() => onSelect(c.id)}
                         onChanged={onChanged}
@@ -383,6 +417,7 @@ function PersonRow({
   claim: c,
   locale,
   now,
+  missing,
   waitlistPos,
   onSelect,
   onChanged,
@@ -390,6 +425,7 @@ function PersonRow({
   claim: RosterClaim;
   locale: string;
   now: number;
+  missing: boolean;
   waitlistPos: number | null;
   onSelect: () => void;
   onChanged: () => void;
@@ -397,7 +433,7 @@ function PersonRow({
   const t = useTranslations();
   const tr = useTranslations("roster");
   const deleted = isDeletedPhone(c.user.phone);
-  const chip = claimChip(c, now);
+  const chip = missing ? "NOT_ARRIVED" : claimChip(c, now);
   const sub = subline(tr, c, locale);
   const flagged = c.status === "CHECKED_IN" && c.checkInFlagged;
   return (
@@ -433,7 +469,7 @@ function PersonRow({
       {flagged ? (
         <div className="flex gap-1">
           <ActionButton
-            size="icon-sm"
+            size="icon"
             variant="secondary"
             aria-label={t("roster.approve")}
             action={reviewCheckInAction.bind(null, { claimId: c.id, approve: true })}
@@ -443,7 +479,7 @@ function PersonRow({
             <CircleCheck aria-hidden />
           </ActionButton>
           <ActionButton
-            size="icon-sm"
+            size="icon"
             variant="danger"
             aria-label={t("roster.reject")}
             action={reviewCheckInAction.bind(null, { claimId: c.id, approve: false })}
@@ -453,8 +489,15 @@ function PersonRow({
             <X aria-hidden />
           </ActionButton>
         </div>
+      ) : missing && !deleted ? (
+        <Button asChild variant="outline" className="min-w-11 px-3">
+          <a href={`tel:${c.user.phone}`} aria-label={t("roster.call")}>
+            <Phone aria-hidden />
+            <span className="max-sm:sr-only">{t("roster.call")}</span>
+          </a>
+        </Button>
       ) : c.remindUrl ? (
-        <Button asChild size="sm" variant="whatsapp" className="px-2.5">
+        <Button asChild variant="whatsapp" className="min-w-11 px-3">
           <a
             href={c.remindUrl}
             target="_blank"
@@ -468,8 +511,9 @@ function PersonRow({
       ) : null}
       <Button
         type="button"
-        size="icon-sm"
+        size="icon"
         variant="ghost"
+        className="-mr-1.5"
         aria-label={t("roster.personActions")}
         onClick={onSelect}
       >

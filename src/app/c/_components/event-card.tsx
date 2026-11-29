@@ -20,14 +20,28 @@ export interface EventSummary {
   fillPct: number;
 }
 
-export function EventCard({ e, locale }: { e: EventSummary; locale: string }) {
+export function EventCard({ e, locale, now }: { e: EventSummary; locale: string; now: number }) {
   const t = useTranslations("caterer");
   const full = e.fillPct >= 100;
+  const liveNow =
+    e.status !== "CANCELLED" && now >= e.reportAt.getTime() && now <= e.endAt.getTime();
   return (
     <Link
       href={`/c/events/${e.id}`}
-      className="bg-card hover:border-primary/40 group flex flex-col gap-3 rounded-2xl border p-4 shadow-[var(--shadow-card)] transition-[border-color,box-shadow] hover:shadow-[var(--shadow-lift)]"
+      className={cn(
+        "bg-card hover:border-primary/40 group flex flex-col gap-3 rounded-2xl border p-4 shadow-[var(--shadow-card)] transition-[border-color,box-shadow] hover:shadow-[var(--shadow-lift)]",
+        liveNow && "border-primary/50 ring-primary/15 ring-2",
+      )}
     >
+      {liveNow && (
+        <span className="text-primary -mb-1 inline-flex items-center gap-2 text-sm font-bold">
+          <span className="relative flex size-2.5" aria-hidden>
+            <span className="bg-primary absolute inline-flex size-full animate-ping rounded-full opacity-60" />
+            <span className="bg-primary relative inline-flex size-2.5 rounded-full" />
+          </span>
+          {t("liveNow")}
+        </span>
+      )}
       <div className="flex gap-3">
         <DateTile date={e.reportAt} locale={locale} />
         <div className="min-w-0 flex-1 space-y-1">
@@ -43,7 +57,7 @@ export function EventCard({ e, locale }: { e: EventSummary; locale: string }) {
             <MapPin className="size-3.5 shrink-0" aria-hidden />
             <span className="truncate">{e.venueName}</span>
           </p>
-          <p className="text-muted-foreground tabular flex items-center gap-1 text-sm">
+          <p className="text-muted-foreground tabular flex items-center gap-1 text-sm whitespace-nowrap">
             <Clock className="size-3.5 shrink-0" aria-hidden />
             {formatTime(e.reportAt, locale)} – {formatTime(e.endAt, locale)}
           </p>

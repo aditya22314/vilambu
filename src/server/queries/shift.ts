@@ -1,6 +1,6 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import { AppError, isAppError, type ErrorCode } from "../errors";
-import { assertClaimable, priorityWindowEndsAt } from "../services/claims";
+import { assertClaimable, priorityWindowEndsAt, waitlistPositionOf } from "../services/claims";
 import { roleFillCounts } from "../services/events";
 import { normalizeShortCode } from "../services/shortcode";
 import { countedShifts } from "../services/scoring";
@@ -27,11 +27,26 @@ export async function getShiftPage(
   const user = userId
     ? await db.user.findUnique({ where: { id: userId }, include: { worker: true } })
     : null;
-  const myClaim = userId
+  const claim = userId
     ? await db.claim.findUnique({
         where: { eventId_userId: { eventId: event.id, userId } },
-        select: { id: true, status: true, roleId: true, reconfirmDeadline: true },
+        select: {
+          id: true,
+          status: true,
+          roleId: true,
+          reconfirmDeadline: true,
+          checkInFlagged: true,
+          createdAt: true,
+        },
       })
+    : null;
+  // Read-only: the viewer's place in the queue, so the page can say "#2 on the waitlist".
+  const myClaim = claim
+    ? {
+        ...claim,
+        waitlistPosition:
+          claim.status === "WAITLISTED" ? await waitlistPositionOf(db, claim) : null,
+      }
     : null;
 
   let reason: ErrorCode | null = null;

@@ -45,7 +45,7 @@ export function AdminRowActions({
     <div className="flex flex-wrap gap-2">
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger asChild>
-          <Button size="sm">
+          <Button size="sm" className="max-sm:min-h-11">
             <IndianRupee aria-hidden />
             {t("recordPayment")}
           </Button>
@@ -143,6 +143,7 @@ export function AdminRowActions({
       <ActionButton
         size="sm"
         variant="outline"
+        className="max-sm:min-h-11"
         action={extendTrialAction.bind(null, { catererId, days: 7 })}
         onSuccess={(d) => {
           const until = (d as { trialEndsAt: string | Date }).trialEndsAt;

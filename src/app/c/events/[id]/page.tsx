@@ -70,8 +70,12 @@ export default async function RosterPage({
           <span className="flex flex-col gap-1 sm:flex-row sm:flex-wrap sm:gap-x-4">
             <span className="inline-flex items-center gap-1.5">
               <Clock className="size-4" aria-hidden />
-              {formatLongDate(event.reportAt, locale)} · {formatTime(event.reportAt, locale)}–
-              {formatTime(event.endAt, locale)}
+              <span>
+                {formatLongDate(event.reportAt, locale)} ·{" "}
+                <span className="whitespace-nowrap">
+                  {formatTime(event.reportAt, locale)}–{formatTime(event.endAt, locale)}
+                </span>
+              </span>
             </span>
             <span className="inline-flex items-center gap-1.5">
               <MapPin className="size-4" aria-hidden />
@@ -122,10 +126,13 @@ export default async function RosterPage({
         <Link
           href={`/s/${event.code}`}
           target="_blank"
-          className={cn(buttonVariants({ variant: "ghost" }), "tabular max-sm:justify-start")}
+          className={cn(buttonVariants({ variant: "outline" }), "tabular")}
         >
           <ExternalLink aria-hidden />
-          {t("roster.shiftPage")} · {event.code}
+          <span className="flex flex-col items-start leading-tight">
+            <span>{t("roster.shiftPage")}</span>
+            <span className="text-muted-foreground text-xs tracking-wide">{event.code}</span>
+          </span>
         </Link>
       </div>
 

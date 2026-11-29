@@ -7,6 +7,7 @@ import {
   CircleX,
   Flag,
   Hourglass,
+  MapPinOff,
   MapPinCheck,
   PauseCircle,
   Radio,
@@ -31,6 +32,7 @@ export type ChipStatus =
   | "NO_SHOW"
   | "NEEDS_RECONFIRM"
   | "FLAGGED"
+  | "NOT_ARRIVED"
   | "OPEN"
   | "CLOSED"
   | "COMPLETED"
@@ -49,6 +51,7 @@ const MAP: Record<ChipStatus, { tone: Tone; icon: LucideIcon }> = {
   CANCELLED: { tone: "gone", icon: CircleX },
   CHECKED_IN: { tone: "info", icon: MapPinCheck },
   FLAGGED: { tone: "attn", icon: ShieldAlert },
+  NOT_ARRIVED: { tone: "attn", icon: MapPinOff },
   NO_SHOW: { tone: "bad", icon: UserX },
   OPEN: { tone: "ok", icon: Radio },
   CLOSED: { tone: "wait", icon: PauseCircle },

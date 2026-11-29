@@ -12,13 +12,18 @@ SaaS template, and it has to read well in bright sun at a wedding venue on a ₹
 2. **Big targets.** Buttons are at least 44 px (`default`), 52 px for primary mobile actions (`lg`),
    56 px for the screen's one key action (`xl`: I'm in, Yes I'm coming, I've arrived). Inputs are 48 px
    and 16 px text (no iOS zoom). Labels can wrap: button heights are minimums because Malayalam runs long.
+   Icon buttons in lists (roster approve/reject/remind/call/⋮) are `size="icon"` (44 px), never `icon-sm`
+   on touch screens. Text links that stand alone (back, Open in Maps, footer) get `min-h-11`.
 3. **High contrast.** Every text/background pair in the tokens is ≥ 6:1 (WCAG AA with margin for
    glare). Inputs have a visible border (`--input`), not just a tint.
 4. **Status is never colour alone.** `StatusChip` always shows icon + label; "needs attention" states
    also use a dashed border.
-5. **Malayalam needs room.** `:lang(ml)` raises body line-height to 1.7 and headings to 1.45.
+5. **Don't disable a submit button to signal "not valid yet".** A faded button gives no reason and drops
+   below 3:1. Keep it enabled and show what's missing on submit (see onboarding). Information
+   never goes inside a disabled control; use a tinted notice instead (priority window "Opens for everyone at …").
+6. **Malayalam needs room.** `:lang(ml)` raises body line-height to 1.7 and headings to 1.45.
    Avoid letter-spacing and uppercase on text that may be Malayalam.
-6. **Server components by default.** The shift page ships only a small client island (the claim
+7. **Server components by default.** The shift page ships only a small client island (the claim
    button, the language toggle and toasts). `ClientMessages` sends only the message namespaces a section's
    client components use (shift page HTML went from ~112 KB to ~46 KB).
 
@@ -38,18 +43,19 @@ SaaS template, and it has to read well in bright sun at a wedding venue on a ₹
 
 **Status tones** (text on soft background, all ≥ 6:1):
 
-| State                     | Tone         | Icon                            |
-| ------------------------- | ------------ | ------------------------------- |
-| Confirmed                 | `ok`         | CircleCheck                     |
-| Coming (reconfirmed)      | `ok` solid   | CheckCheck                      |
-| Waitlist                  | `wait`       | Hourglass                       |
-| Needs reply (reconfirm)   | `attn` ---   | BellRing                        |
-| Check location (flagged)  | `attn` ---   | ShieldAlert                     |
-| Arrived (checked in)      | `info`       | MapPinCheck                     |
-| No-show                   | `bad`        | UserX                           |
-| Released / Cancelled      | `gone`       | Undo2/CircleX                   |
-| Event open/paused/done    | ok/wait/gone | Radio/PauseCircle/Flag          |
-| Plan trial/active/expired | wait/ok/bad  | Sprout/BadgeCheck/TriangleAlert |
+| State                                    | Tone         | Icon                            |
+| ---------------------------------------- | ------------ | ------------------------------- |
+| Confirmed                                | `ok`         | CircleCheck                     |
+| Coming (reconfirmed)                     | `ok` solid   | CheckCheck                      |
+| Waitlist                                 | `wait`       | Hourglass                       |
+| Needs reply (reconfirm)                  | `attn` ---   | BellRing                        |
+| Check location (flagged)                 | `attn` ---   | ShieldAlert                     |
+| Not here yet (roster, after report time) | `attn` ---   | MapPinOff                       |
+| Arrived (checked in)                     | `info`       | MapPinCheck                     |
+| No-show                                  | `bad`        | UserX                           |
+| Released / Cancelled                     | `gone`       | Undo2/CircleX                   |
+| Event open/paused/done                   | ok/wait/gone | Radio/PauseCircle/Flag          |
+| Plan trial/active/expired                | wait/ok/bad  | Sprout/BadgeCheck/TriangleAlert |
 
 ## Type
 
@@ -72,10 +78,19 @@ with rice and a turmeric curry on it, on a deep-green rounded tile. `LogoMark` /
   report → end time), a perforated edge, then venue, drop-off (always shown, with a warning when there is
   none) and dress code. Roles are cards with the pay printed large, a fill meter, "x spots left" and one
   full-width CTA.
+  The roles header ("Pick your role · ₹600–750 ⌄") is `sticky bottom-3` inside the ticket wrapper:
+  on short screens it floats at the bottom until the roles scroll in, then rests as the section title.
+  It needs no JS. If the viewer already has a claim, the banner tone and copy follow the claim chip
+  (`BOOKED_TONE`): a waitlist is never green, and released, cancelled or no-show claims never say "your spot".
+- **To-do card** (`/me`): at most two cards above everything else, one for a reconfirm reply (attention)
+  and one for "At the venue?" while check-in is open (info). Each card links to the claim.
 - **Date tile**: a calendar-style weekday, day and month block in IST, used across lists.
 - **Live roster**: a stat strip (filled, reconfirmed, arrived, waitlist, needs you), then role cards
   grouped needs attention → arrived → coming → confirmed → waitlist → dropped (collapsed). Each person has
-  one inline quick action (WhatsApp remind, or approve/reject) and a ⋮ sheet with the rest.
+  one inline quick action (WhatsApp remind, approve/reject, or Call) and a ⋮ sheet with the rest.
+  **Once report time passes**, held but unchecked-in people move to a "Not here yet" group (second,
+  attention tone, `NOT_ARRIVED` chip, inline Call) and the "Reconfirmed" tile becomes "Not here yet".
+  This is display only (`groupOf(c, started)` in `roster-view.tsx`).
 - **Bottom sheets** for share, add by phone, person actions and record payment. They are thumb-reachable,
   and on desktop they are centred to `max-w-xl`.
 

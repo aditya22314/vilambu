@@ -16,6 +16,7 @@ import {
 import { FillMeter } from "@/components/fill-meter";
 import { ScoreBadge } from "@/components/score-badge";
 import { buttonVariants } from "@/components/ui/button";
+import { displayPhone } from "@/lib/format";
 import { waDigits } from "@/lib/phone";
 import { cn } from "@/lib/utils";
 import { config } from "@/server/config";
@@ -42,7 +43,7 @@ export default async function Home() {
               {t("heroTitle")}
             </h1>
             <p className="max-w-xl text-lg text-white/90">{t("heroBody")}</p>
-            <div className="flex flex-col gap-3 sm:flex-row">
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
               <Link
                 href="/c/signup"
                 className={cn(
@@ -68,7 +69,9 @@ export default async function Home() {
                 </a>
               )}
             </div>
-            <p className="text-sm font-medium text-white/75">{t("ctaNote")}</p>
+            <p className="text-[0.95rem] font-semibold text-white/85">
+              {t("ctaNote", { amount: price })}
+            </p>
           </div>
           <PhoneMock
             caterer={t("mockCaterer")}
@@ -211,7 +214,7 @@ export default async function Home() {
               className={buttonVariants({ variant: "outline", size: "lg" })}
             >
               <Phone aria-hidden />
-              <span className="tabular">{support}</span>
+              <span className="tabular">{displayPhone(support)}</span>
             </a>
           </div>
         )}

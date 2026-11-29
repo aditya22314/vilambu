@@ -22,15 +22,21 @@ export function OnboardingForm({ next, defaultName }: { next: string; defaultNam
   const [adult, setAdult] = useState(false);
   const [consent, setConsent] = useState(false);
   const [nameError, setNameError] = useState(false);
+  // Errors show only after a submit attempt; the button stays enabled (a faded button gives no
+  // reason and fails contrast in sunlight).
+  const [tried, setTried] = useState(false);
   const [pending, start] = useTransition();
   const ready = name.trim().length >= 2 && area && adult && consent;
+  const areaError = tried && !area;
+  const checksError = tried && (!adult || !consent);
 
   return (
     <form
       className="space-y-6"
       onSubmit={(e) => {
         e.preventDefault();
-        if (name.trim().length < 2) return setNameError(true);
+        setTried(true);
+        if (name.trim().length < 2) setNameError(true);
         if (!ready) return;
         start(async () => {
           const r = await completeOnboardingAction({
@@ -66,7 +72,11 @@ export function OnboardingForm({ next, defaultName }: { next: string; defaultNam
         )}
       </div>
 
-      <fieldset className="space-y-2">
+      <fieldset
+        className="space-y-2"
+        aria-invalid={areaError || undefined}
+        aria-describedby={areaError ? "area-error" : undefined}
+      >
         <legend className="text-[0.95rem] font-semibold">{t("onboarding.area")}</legend>
         <p className="text-muted-foreground -mt-1 text-sm">{t("onboarding.areaHint")}</p>
         <div className="grid grid-cols-2 gap-2">
@@ -105,9 +115,19 @@ export function OnboardingForm({ next, defaultName }: { next: string; defaultNam
             );
           })}
         </div>
+        {areaError && (
+          <p id="area-error" className="text-bad text-sm font-semibold">
+            {t("onboarding.areaRequired")}
+          </p>
+        )}
       </fieldset>
 
-      <div className="bg-card space-y-1 rounded-2xl border p-2">
+      <div
+        className={cn(
+          "bg-card space-y-1 rounded-2xl border p-2",
+          checksError && "border-bad/50 border-dashed",
+        )}
+      >
         <label className="hover:bg-accent/60 flex min-h-12 cursor-pointer items-center gap-3 rounded-xl px-2 py-2">
           <Checkbox checked={adult} onCheckedChange={(v) => setAdult(v === true)} />
           <span className="font-medium">{t("onboarding.adult")}</span>
@@ -129,9 +149,14 @@ export function OnboardingForm({ next, defaultName }: { next: string; defaultNam
             })}
           </span>
         </label>
+        {checksError && (
+          <p role="alert" className="text-bad px-2 pb-1 text-sm font-semibold">
+            {t("onboarding.checksRequired")}
+          </p>
+        )}
       </div>
 
-      <Button type="submit" size="lg" className="w-full" disabled={pending || !ready}>
+      <Button type="submit" size="lg" className="w-full" disabled={pending}>
         {pending && <Loader2 className="animate-spin" aria-hidden />}
         {t("onboarding.submit")}
       </Button>

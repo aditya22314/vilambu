@@ -34,9 +34,11 @@ export default async function CatererHome({
   const q = `?caterer=${catererId}`;
   const newEventHref = `/c/events/new${q}`;
   const canCreate = isOwner && data.plan.canCreateEvents;
+  // eslint-disable-next-line react-hooks/purity -- request-time render
+  const now = Date.now();
 
   return (
-    <div className="space-y-6">
+    <div className={cn("space-y-6", canCreate && "max-sm:pb-16")}>
       {user.memberships.length > 1 && (
         <nav className="flex gap-2 overflow-x-auto pb-1" aria-label="Caterers">
           {user.memberships.map((m) => (
@@ -94,7 +96,11 @@ export default async function CatererHome({
           <EmptyState
             icon={CalendarPlus}
             title={t("caterer.noEvents")}
-            body={t("caterer.noEventsHint")}
+            body={
+              isOwner && !data.plan.canCreateEvents
+                ? t("caterer.noEventsExpiredHint")
+                : t("caterer.noEventsHint")
+            }
             action={
               canCreate ? (
                 <Link href={newEventHref} className={buttonVariants({ size: "lg" })}>
@@ -108,7 +114,7 @@ export default async function CatererHome({
           <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {data.upcoming.map((e) => (
               <li key={e.id} className="contents">
-                <EventCard e={e} locale={locale} />
+                <EventCard e={e} locale={locale} now={now} />
               </li>
             ))}
           </ul>
@@ -127,14 +133,19 @@ export default async function CatererHome({
                   href={`/c/events/${e.id}`}
                   className="hover:bg-accent/50 flex min-h-14 items-center gap-3 px-4 py-2.5 first:rounded-t-2xl last:rounded-b-2xl"
                 >
-                  <span className="text-muted-foreground tabular w-24 shrink-0 text-sm font-semibold">
+                  <span className="text-muted-foreground tabular hidden w-28 shrink-0 text-sm font-semibold sm:block">
                     {formatDate(e.reportAt, locale)}
                   </span>
-                  <span className="min-w-0 flex-1 truncate font-medium">{e.title}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="line-clamp-2 leading-snug font-medium">{e.title}</span>
+                    <span className="text-muted-foreground tabular text-sm font-semibold sm:hidden">
+                      {formatDate(e.reportAt, locale)} · {e.filled}/{e.total}
+                    </span>
+                  </span>
                   <span className="text-muted-foreground tabular hidden text-sm sm:inline">
                     {formatTime(e.reportAt, locale)}
                   </span>
-                  <span className="tabular text-sm font-semibold">
+                  <span className="tabular hidden text-sm font-semibold sm:inline">
                     {e.filled}/{e.total}
                   </span>
                   <StatusChip

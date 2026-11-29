@@ -55,15 +55,24 @@ export async function SiteShell({
       </main>
       {footer === "default" && (
         <footer className={cn("mx-auto w-full px-4 pb-8", w)}>
-          <div className="text-muted-foreground border-border/70 flex flex-col items-center gap-2 border-t pt-5 text-center text-sm">
-            <Link href="/" className="hover:text-foreground underline-offset-4 hover:underline">
+          <div className="text-muted-foreground border-border/70 flex flex-col items-center gap-0.5 border-t pt-4 text-center text-sm">
+            <Link
+              href="/"
+              className="hover:text-foreground inline-flex min-h-11 items-center underline-offset-4 hover:underline"
+            >
               {t("poweredBy")}
             </Link>
-            <nav className="flex gap-4">
-              <Link className="hover:text-foreground underline underline-offset-4" href="/privacy">
+            <nav className="flex gap-2">
+              <Link
+                className="hover:text-foreground inline-flex min-h-11 items-center px-2 underline underline-offset-4"
+                href="/privacy"
+              >
                 {t("privacy")}
               </Link>
-              <Link className="hover:text-foreground underline underline-offset-4" href="/terms">
+              <Link
+                className="hover:text-foreground inline-flex min-h-11 items-center px-2 underline underline-offset-4"
+                href="/terms"
+              >
                 {t("terms")}
               </Link>
             </nav>

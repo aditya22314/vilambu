@@ -192,7 +192,7 @@ export default async function ClaimPage({ params }: { params: Promise<{ id: stri
             href={venueMapHref(e)}
             target="_blank"
             rel="noreferrer"
-            className="text-primary mt-1 inline-flex min-h-9 items-center gap-1 text-sm font-semibold underline underline-offset-4"
+            className="text-primary mt-0.5 -mb-1 inline-flex min-h-11 items-center gap-1 text-sm font-semibold underline underline-offset-4"
           >
             {t("shift.openMap")}
             <ArrowRight className="size-4" aria-hidden />

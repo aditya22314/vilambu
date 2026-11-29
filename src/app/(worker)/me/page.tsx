@@ -1,16 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import { ArrowRight, CalendarHeart, LayoutDashboard } from "lucide-react";
+import { ArrowRight, BellRing, CalendarHeart, LayoutDashboard, MapPinCheck } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { SectionTitle } from "@/components/page-header";
 import { ScoreBadge } from "@/components/score-badge";
 import { buttonVariants } from "@/components/ui/button";
+import { claimChip } from "@/lib/claim-ui";
 import { displayPhone } from "@/lib/format";
+import { formatTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { prisma } from "@/server/db";
 import { requireWorkerOrRedirect } from "@/server/auth/session";
 import { getMyShifts } from "@/server/queries/me";
+import { checkInWindow } from "@/server/services/checkin";
 import { AccountActions } from "./_components/account-actions";
 import { NotificationPrompt } from "./_components/notification-prompt";
 import { ShiftListItem } from "./_components/shift-list-item";
@@ -25,9 +28,70 @@ export default async function MePage() {
   // eslint-disable-next-line react-hooks/purity -- request-time render
   const now = Date.now();
   const area = p?.area ? t(`onboarding.${p.area as "Kannur"}`) : null;
+  // The one thing to do right now, if any: reply to "still coming?" or tap "I've arrived".
+  const todo = data.upcoming
+    .map((c) => {
+      if (c.event.status === "CANCELLED") return null;
+      if (claimChip(c, now) === "NEEDS_RECONFIRM") return { kind: "reply" as const, c };
+      const w = checkInWindow(c.event);
+      const holding = c.status === "CONFIRMED" || c.status === "RECONFIRMED";
+      if (holding && now >= w.opensAt.getTime() && now <= w.closesAt.getTime())
+        return { kind: "arrive" as const, c };
+      return null;
+    })
+    .filter((x) => x !== null)
+    .slice(0, 2);
 
   return (
     <div className="space-y-7">
+      {todo.length > 0 && (
+        <div className="space-y-3">
+          {todo.map(({ kind, c }) => (
+            <Link
+              key={c.id}
+              href={`/me/claims/${c.id}`}
+              className={cn(
+                "flex gap-3 rounded-2xl border p-4 shadow-[var(--shadow-card)]",
+                kind === "reply"
+                  ? "border-attn/45 bg-attn-soft border-dashed"
+                  : "border-info/30 bg-info-soft",
+              )}
+            >
+              <span
+                className={cn(
+                  "inline-flex size-10 shrink-0 items-center justify-center rounded-full text-white",
+                  kind === "reply" ? "bg-attn" : "bg-info",
+                )}
+              >
+                {kind === "reply" ? (
+                  <BellRing className="size-5" aria-hidden />
+                ) : (
+                  <MapPinCheck className="size-5" aria-hidden />
+                )}
+              </span>
+              <span className="min-w-0 flex-1 space-y-1">
+                <span className="block font-semibold">
+                  {kind === "reply"
+                    ? t("me.todoReplyTitle", { title: c.event.title })
+                    : t("me.todoArriveTitle", { venue: c.event.venueName })}
+                </span>
+                <span className="block text-[0.95rem]">
+                  {kind === "reply" && c.reconfirmDeadline
+                    ? t("claim.stillComingBody", {
+                        time: formatTime(c.reconfirmDeadline, locale),
+                      })
+                    : t("claim.arriveBody")}
+                </span>
+                <span className={cn(buttonVariants({ size: "default" }), "mt-2 w-full sm:w-auto")}>
+                  {kind === "reply" ? t("me.todoReply") : t("me.arrived")}
+                  <ArrowRight aria-hidden />
+                </span>
+              </span>
+            </Link>
+          ))}
+        </div>
+      )}
+
       {/* Profile + score */}
       <section className="bg-card rounded-3xl border p-5 shadow-[var(--shadow-card)]">
         <div className="flex items-center gap-4">
@@ -38,7 +102,7 @@ export default async function MePage() {
             {(user.name ?? "?").trim().charAt(0).toUpperCase()}
           </span>
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-2xl font-semibold">
+            <h1 className="text-2xl font-semibold break-words">
               {t("me.hello", { name: user.name ?? "" })}
             </h1>
             {area && <p className="text-muted-foreground text-sm">{area}</p>}
@@ -69,8 +133,6 @@ export default async function MePage() {
         </div>
       </section>
 
-      <NotificationPrompt />
-
       <section>
         <SectionTitle count={data.upcoming.length}>{t("me.upcoming")}</SectionTitle>
         {data.upcoming.length === 0 ? (
@@ -89,6 +151,8 @@ export default async function MePage() {
           </ul>
         )}
       </section>
+
+      <NotificationPrompt />
 
       <section>
         <SectionTitle count={data.past.length}>{t("me.past")}</SectionTitle>

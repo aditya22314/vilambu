@@ -48,7 +48,7 @@ export function ShiftListItem({
     >
       <DateTile date={claim.event.reportAt} locale={locale} />
       <div className="min-w-0 flex-1 space-y-1">
-        <p className="truncate font-semibold">{claim.event.title}</p>
+        <p className="line-clamp-2 leading-snug font-semibold">{claim.event.title}</p>
         <p className="text-muted-foreground truncate text-sm">
           {claim.event.caterer.name} · {claim.role.name} · ₹{claim.role.payPerHead}
         </p>
@@ -66,7 +66,7 @@ export function ShiftListItem({
               }
             />
           )}
-          <span className="text-muted-foreground tabular text-xs font-semibold">
+          <span className="text-muted-foreground tabular text-xs font-semibold whitespace-nowrap">
             {formatTime(claim.event.reportAt, locale)}–{formatTime(claim.event.endAt, locale)}
           </span>
         </div>
