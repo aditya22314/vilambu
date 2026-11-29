@@ -125,6 +125,9 @@
     @apply bg-background text-foreground font-sans;
     font-size: 1rem;
     line-height: 1.55;
+    /* A single long word (Malayalam compounds, URLs, large system font) breaks instead of
+       pushing the page sideways. Only applies when the word can't fit its line. */
+    overflow-wrap: break-word;
   }
   /* Malayalam glyphs have tall vowel signs above and below: give them room. */
   :lang(ml) body {
@@ -172,5 +175,97 @@
   }
   .safe-bottom {
     padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  }
+}
+
+/*
+ * Page gutters that clear the notch / rounded corners in landscape (viewport-fit=cover puts the
+ * page under them). Use instead of px-4 on full-width chrome and columns; bleed-gutter undoes it.
+ */
+@utility px-gutter {
+  padding-left: var(--gutter-l);
+  padding-right: var(--gutter-r);
+}
+@utility bleed-gutter {
+  margin-left: calc(-1 * var(--gutter-l));
+  margin-right: calc(-1 * var(--gutter-r));
+}
+
+:root {
+  --gutter-l: max(1rem, env(safe-area-inset-left));
+  --gutter-r: max(1rem, env(safe-area-inset-right));
+}
+
+/*
+ * Sticky app header, only where the screen is tall enough to spare 64–113 px (not on landscape
+ * phones or at 200 % zoom, where it would eat a third of the screen). Anchors and focus scrolling
+ * clear it. In-page bars that stick under it (.sticky-below-header, the roster search) only do so on
+ * tall screens, so header + bar never take more than ~30 % of the height.
+ * In @layer components so responsive utilities (sm:static …) still override them.
+ */
+@layer components {
+  .app-header {
+    position: relative;
+  }
+  @media (min-height: 30em) {
+    .app-header {
+      position: sticky;
+      top: 0;
+    }
+  }
+  @media (min-height: 43.75em) {
+    .sticky-below-header {
+      position: sticky;
+      top: calc(4rem + 1px);
+    }
+    [data-shell-subnav] .sticky-below-header {
+      top: calc(7rem + 1px);
+    }
+  }
+}
+@media (min-height: 30em) {
+  html {
+    scroll-padding-top: calc(4rem + 1px + 0.5rem);
+  }
+  html:has([data-shell-subnav]) {
+    scroll-padding-top: calc(7rem + 1px + 0.5rem);
+  }
+}
+
+/*
+ * Pages with a sticky bottom action bar (event form): keep focused fields and scrolled-to
+ * errors clear of it, including when a soft keyboard shrinks the viewport.
+ */
+@media (max-width: 39.99rem) {
+  html:has([data-sticky-submit]) {
+    scroll-padding-bottom: 6rem;
+  }
+}
+
+/* Leaflet zoom buttons are 30 px by default: make them proper touch targets (DESIGN.md: 44 px). */
+.leaflet-container .leaflet-bar a.leaflet-control-zoom-in,
+.leaflet-container .leaflet-bar a.leaflet-control-zoom-out {
+  width: 44px;
+  height: 44px;
+  line-height: 44px;
+  font-size: 22px;
+}
+
+/*
+ * Reduced motion: no slide/zoom/ping/pulse, no smooth scrolling. Spinners keep turning (they are
+ * the only sign that a tap is being processed) but slower.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .animate-spin {
+    animation-duration: 1.5s !important;
+    animation-iteration-count: infinite !important;
   }
 }

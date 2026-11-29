@@ -33,8 +33,8 @@ export default async function Home() {
   return (
     <div className="space-y-16 sm:space-y-24">
       {/* Hero */}
-      <section className="bg-leaf-veins relative -mx-4 overflow-hidden px-5 pt-10 pb-12 text-white sm:mx-0 sm:rounded-[2rem] sm:px-10 sm:pt-14 lg:px-14">
-        <div className="grid items-center gap-10 lg:grid-cols-[1.15fr_1fr]">
+      <section className="bg-leaf-veins bleed-gutter relative overflow-hidden px-5 pt-10 pb-12 text-white sm:mx-0 sm:rounded-[2rem] sm:px-10 sm:pt-14 lg:px-14">
+        <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
           <div className="space-y-5">
             <p className="bg-turmeric text-turmeric-ink inline-flex rounded-full px-3 py-1 text-sm font-bold">
               {t("kicker")}
@@ -86,7 +86,7 @@ export default async function Home() {
       {/* Problem */}
       <section className="space-y-6">
         <h2 className="text-3xl font-semibold">{t("problemTitle")}</h2>
-        <ul className="grid gap-3 md:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-3 md:grid-cols-3">
           {(
             [
               [PhoneCall, t("problem1")],
@@ -110,7 +110,7 @@ export default async function Home() {
       {/* Steps */}
       <section className="space-y-6">
         <h2 className="text-3xl font-semibold">{t("stepsTitle")}</h2>
-        <ol className="grid gap-4 md:grid-cols-3">
+        <ol className="grid grid-cols-1 gap-4 md:grid-cols-3">
           {(
             [
               [CalendarPlus, t("step1Title"), t("step1Body")],
@@ -139,7 +139,7 @@ export default async function Home() {
       </section>
 
       {/* Trust */}
-      <section className="bg-turmeric/15 border-turmeric/50 grid items-center gap-6 rounded-3xl border p-6 sm:p-10 md:grid-cols-[1.3fr_1fr]">
+      <section className="bg-turmeric/15 border-turmeric/50 grid grid-cols-1 items-center gap-6 rounded-3xl border p-6 sm:p-10 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         <div className="space-y-3">
           <h2 className="text-3xl font-semibold">{t("trustTitle")}</h2>
           <p className="text-lg">{t("trustBody")}</p>
@@ -159,7 +159,7 @@ export default async function Home() {
       </section>
 
       {/* Price */}
-      <section className="grid gap-6 md:grid-cols-2 md:items-center">
+      <section className="grid grid-cols-1 gap-6 md:grid-cols-2 md:items-center">
         <div className="space-y-3">
           <h2 className="text-3xl font-semibold">{t("priceTitle")}</h2>
           <p className="text-muted-foreground text-lg">{t("priceFoundingNote")}</p>

@@ -12,7 +12,7 @@ export function AccountActions() {
   const t = useTranslations();
   const router = useRouter();
   return (
-    <div className="grid gap-2 sm:grid-cols-2">
+    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
       <ActionButton variant="outline" action={logoutAction} onSuccess={() => router.push("/")}>
         <LogOut aria-hidden />
         {t("common.logout")}

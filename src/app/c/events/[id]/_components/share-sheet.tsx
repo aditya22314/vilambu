@@ -75,7 +75,7 @@ export function ShareSheet({
                 lang={l}
                 onClick={() => setLang(l)}
                 className={cn(
-                  "h-10 rounded-lg text-sm font-semibold transition-colors",
+                  "min-h-11 rounded-lg px-2 text-sm font-semibold transition-colors",
                   lang === l ? "bg-card text-foreground shadow-xs" : "text-muted-foreground",
                 )}
               >
@@ -89,7 +89,7 @@ export function ShareSheet({
           >
             {text}
           </div>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <Button asChild variant="whatsapp" size="lg">
               <a href={wa} target="_blank" rel="noreferrer">
                 <MessageCircle aria-hidden />
@@ -103,13 +103,14 @@ export function ShareSheet({
               toastMessage={t("messageCopied")}
             />
           </div>
-          <div className="bg-card flex items-center gap-2 rounded-xl border p-2 pl-3">
+          {/* The link is shown in full (it wraps) so the caterer can check it before pasting. */}
+          <div className="bg-card flex flex-wrap items-center gap-2 rounded-xl border p-2 pl-3">
             <Link2 className="text-muted-foreground size-4 shrink-0" aria-hidden />
-            <span className="tabular min-w-0 flex-1 truncate text-sm font-semibold">
+            <span className="tabular min-w-0 flex-1 basis-40 text-sm font-semibold break-all">
               {share.url}
             </span>
             <CopyButton
-              size="sm"
+              className="max-[22rem]:w-full"
               variant="secondary"
               text={share.url}
               label={t("copyLink")}

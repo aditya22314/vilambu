@@ -38,11 +38,19 @@ export function LogoMark({ className, title }: { className?: string; title?: str
 }
 
 /** Mark + bilingual wordmark. */
-export function Logo({ className, compact }: { className?: string; compact?: boolean }) {
+export function Logo({
+  className,
+  compact,
+  wordmarkClassName,
+}: {
+  className?: string;
+  compact?: boolean;
+  wordmarkClassName?: string;
+}) {
   return (
     <span className={cn("inline-flex items-center gap-2.5", className)}>
-      <LogoMark />
-      <span className="flex flex-col leading-none">
+      <LogoMark title="Vilambu" />
+      <span className={cn("flex flex-col gap-0.5 leading-none", wordmarkClassName)} aria-hidden>
         <span className="font-display text-[1.3rem] font-semibold tracking-tight">Vilambu</span>
         {!compact && (
           <span lang="ml" className="font-display text-muted-foreground text-xs leading-tight">

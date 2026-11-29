@@ -31,30 +31,37 @@ export async function SiteShell({
   const t = await getTranslations("common");
   const w = WIDTHS[width];
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="flex min-h-dvh flex-col" data-shell-subnav={subNav ? "" : undefined}>
       <a
         href="#main"
         className="bg-primary text-primary-foreground sr-only z-50 rounded-lg px-4 py-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
       >
         {t("skipToContent")}
       </a>
-      <header className="border-border/70 bg-background/92 supports-[backdrop-filter]:bg-background/80 sticky top-0 z-40 border-b backdrop-blur">
-        <div className={cn("mx-auto flex h-16 items-center justify-between gap-3 px-4", w)}>
+      {/* Sticky only on screens tall enough to spare it (not landscape phones / 200 % zoom). */}
+      <header className="app-header border-border/70 bg-background/92 supports-[backdrop-filter]:bg-background/80 z-40 border-b backdrop-blur">
+        <div
+          className={cn(
+            "px-gutter @container mx-auto flex h-16 items-center justify-between gap-2",
+            w,
+          )}
+        >
           <Link
             href={homeHref}
-            className="focus-visible:ring-ring/50 rounded-lg outline-none focus-visible:ring-[3px]"
+            className="focus-visible:ring-ring/50 min-w-0 shrink rounded-lg outline-none focus-visible:ring-[3px]"
           >
-            <Logo />
+            {/* Very narrow header (large system font on a small phone): mark only. */}
+            <Logo wordmarkClassName="@max-[17rem]:hidden" />
           </Link>
-          <div className="flex items-center gap-2">{headerRight}</div>
+          <div className="flex shrink-0 items-center gap-2">{headerRight}</div>
         </div>
-        {subNav && <div className={cn("mx-auto px-2", w)}>{subNav}</div>}
+        {subNav && <div className={cn("px-gutter mx-auto", w)}>{subNav}</div>}
       </header>
-      <main id="main" className={cn("mx-auto w-full flex-1 px-4 pt-5 pb-10", w)}>
+      <main id="main" className={cn("px-gutter mx-auto w-full flex-1 pt-5 pb-10", w)}>
         {children}
       </main>
       {footer === "default" && (
-        <footer className={cn("mx-auto w-full px-4 pb-8", w)}>
+        <footer className={cn("px-gutter mx-auto w-full pb-8", w)}>
           <div className="text-muted-foreground border-border/70 flex flex-col items-center gap-0.5 border-t pt-4 text-center text-sm">
             <Link
               href="/"

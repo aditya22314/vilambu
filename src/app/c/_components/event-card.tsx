@@ -53,9 +53,9 @@ export function EventCard({ e, locale, now }: { e: EventSummary; locale: string;
               <StatusChip status={e.status} size="sm" eventCancelled={e.status === "CANCELLED"} />
             )}
           </div>
-          <p className="text-muted-foreground flex items-center gap-1 truncate text-sm">
-            <MapPin className="size-3.5 shrink-0" aria-hidden />
-            <span className="truncate">{e.venueName}</span>
+          <p className="text-muted-foreground flex items-start gap-1 text-sm">
+            <MapPin className="mt-[0.2em] size-3.5 shrink-0" aria-hidden />
+            <span className="line-clamp-2 min-w-0">{e.venueName}</span>
           </p>
           <p className="text-muted-foreground tabular flex items-center gap-1 text-sm whitespace-nowrap">
             <Clock className="size-3.5 shrink-0" aria-hidden />
@@ -64,7 +64,7 @@ export function EventCard({ e, locale, now }: { e: EventSummary; locale: string;
         </div>
       </div>
       <div>
-        <div className="mb-1.5 flex items-baseline justify-between gap-2 text-sm font-semibold">
+        <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-2 text-sm font-semibold">
           <span className="tabular">{t("filled", { filled: e.filled, total: e.total })}</span>
           <span className="flex items-center gap-2">
             {e.waitlisted > 0 && (

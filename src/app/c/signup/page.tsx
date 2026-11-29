@@ -18,7 +18,7 @@ export default async function CatererSignupPage() {
     [MapPinCheck, t("signupPerk3")],
   ] as const;
   return (
-    <div className="mx-auto grid max-w-4xl gap-8 md:grid-cols-[1fr_1.1fr] md:items-start">
+    <div className="mx-auto grid max-w-4xl grid-cols-1 gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:items-start">
       <div className="bg-leaf-veins space-y-5 rounded-3xl p-6 text-white">
         <h1 className="text-[1.8rem] leading-tight font-semibold text-white">{t("signupTitle")}</h1>
         <p className="text-white/85">{t("signupSubtitle")}</p>

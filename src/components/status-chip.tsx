@@ -94,10 +94,12 @@ export function StatusChip({
     <span
       data-status={status}
       className={cn(
-        "inline-flex w-fit shrink-0 items-center gap-1 rounded-full border font-semibold whitespace-nowrap",
-        size === "sm" && "h-6 px-2 text-xs [&_svg]:size-3.5",
-        size === "md" && "h-7 px-2.5 text-[0.8rem] [&_svg]:size-4",
-        size === "lg" && "h-9 px-3.5 text-[0.95rem] [&_svg]:size-5",
+        // Never wider than its container: a long label ("Confirm by 9:30 PM" in Malayalam, large
+        // system font) wraps inside the pill instead of pushing the row off-screen.
+        "inline-flex w-fit max-w-full items-center gap-1 rounded-full border font-semibold [&_svg]:shrink-0",
+        size === "sm" && "min-h-6 px-2 py-0.5 text-xs leading-tight [&_svg]:size-3.5",
+        size === "md" && "min-h-7 px-2.5 py-0.5 text-[0.8rem] leading-tight [&_svg]:size-4",
+        size === "lg" && "min-h-9 px-3.5 py-1 text-[0.95rem] leading-tight [&_svg]:size-5",
         TONE[tone],
         className,
       )}

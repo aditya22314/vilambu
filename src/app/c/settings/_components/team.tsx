@@ -52,7 +52,7 @@ export function Team({
                 <Icon className="size-5" aria-hidden />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="truncate font-semibold">
+                <p className="font-semibold break-words">
                   {label}
                   {m.user.id === meId && (
                     <span className="text-muted-foreground ml-1.5 text-sm font-medium">
@@ -132,7 +132,7 @@ export function Team({
             <UserPlus className="text-primary size-5" aria-hidden />
             {t("settings.addSupervisor")}
           </p>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="m-phone">{t("settings.supervisorPhone")}</Label>
               <Input

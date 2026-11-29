@@ -34,7 +34,8 @@ export default async function AdminPage() {
       ) : (
         <>
           {/* Desktop table */}
-          <div className="bg-card hidden overflow-x-auto rounded-2xl border shadow-[var(--shadow-card)] md:block">
+          {/* Table only where all seven columns fit (≥ 1280 px); tablets get the cards, two per row. */}
+          <div className="bg-card hidden overflow-x-auto rounded-2xl border shadow-[var(--shadow-card)] xl:block">
             <table className="w-full text-left text-sm">
               <thead className="bg-muted/60 text-muted-foreground text-xs font-bold">
                 <tr>
@@ -110,16 +111,16 @@ export default async function AdminPage() {
             </table>
           </div>
 
-          {/* Mobile cards */}
-          <ul className="space-y-3 md:hidden">
+          {/* Phone and tablet cards */}
+          <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:hidden">
             {rows.map((c) => (
               <li
                 key={c.id}
                 className="bg-card space-y-3 rounded-2xl border p-4 shadow-[var(--shadow-card)]"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="font-semibold">{c.name}</p>
+                  <div className="min-w-0">
+                    <p className="font-semibold break-words">{c.name}</p>
                     <p className="text-muted-foreground text-sm">
                       {c.area} · {c.owners.map((o) => displayPhone(o.phone)).join(", ")}
                     </p>

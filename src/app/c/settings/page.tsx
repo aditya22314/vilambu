@@ -38,7 +38,7 @@ export default async function SettingsPage({
   return (
     <div className="space-y-6">
       <PageHeader title={t("settings.title")} description={data.caterer.name} />
-      <div className="grid gap-6 lg:grid-cols-[1fr_1fr] lg:items-start">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
         <div className="space-y-6">
           <Card icon={Building2} title={t("settings.profile")}>
             <ProfileForm caterer={data.caterer} readOnly={!isOwner} />
@@ -57,7 +57,7 @@ export default async function SettingsPage({
         {/* On a phone, an owner whose trial is ending or over sees billing first. */}
         <div
           id="billing"
-          className={cn("scroll-mt-32", b && b.plan.status !== "ACTIVE" && "max-lg:order-first")}
+          className={cn("scroll-mt-3", b && b.plan.status !== "ACTIVE" && "max-lg:order-first")}
         >
           <Card icon={IndianRupee} title={t("settings.billing")}>
             {!b ? (
@@ -65,12 +65,12 @@ export default async function SettingsPage({
             ) : (
               <div className="space-y-5">
                 <div className="bg-leaf-veins rounded-2xl p-4 text-white">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
+                  <div className="flex flex-wrap-reverse items-start justify-between gap-x-3 gap-y-2">
+                    <div className="min-w-0">
                       <p className="text-sm font-semibold text-white/80">
                         {t(`settings.tier${b.tier}`)}
                       </p>
-                      <p className="font-display tabular text-3xl font-bold">
+                      <p className="font-display tabular text-3xl font-bold whitespace-nowrap">
                         {t("settings.perMonth", { amount: b.amount })}
                       </p>
                     </div>
@@ -103,7 +103,7 @@ export default async function SettingsPage({
                   </p>
                   {/* QR of the same upi:// string (SVG generated server-side from our own data). */}
                   <div
-                    className="w-48 rounded-xl bg-white p-2 [&_svg]:h-auto [&_svg]:w-full"
+                    className="w-48 max-w-full rounded-xl bg-white p-2 [&_svg]:h-auto [&_svg]:w-full"
                     dangerouslySetInnerHTML={{ __html: b.qrSvg }}
                   />
                 </div>

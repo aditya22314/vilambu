@@ -51,7 +51,7 @@ export function AdminRowActions({
     <div className="flex flex-wrap gap-2">
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger asChild>
-          <Button size="sm" className="max-sm:min-h-11">
+          <Button size="sm" className="min-h-11">
             <IndianRupee aria-hidden />
             {t("recordPayment")}
           </Button>
@@ -61,7 +61,7 @@ export function AdminRowActions({
             <SheetTitle>{t("recordTitle", { name })}</SheetTitle>
           </SheetHeader>
           <form
-            className="grid gap-4 px-5 pb-5 sm:grid-cols-2"
+            className="grid grid-cols-1 gap-4 px-5 pb-5 sm:grid-cols-2"
             onSubmit={(e) => {
               e.preventDefault();
               start(async () => {
@@ -172,7 +172,7 @@ export function AdminRowActions({
       <ActionButton
         size="sm"
         variant="outline"
-        className="max-sm:min-h-11"
+        className="min-h-11"
         action={extendTrialAction.bind(null, { catererId, days: 7 })}
         onSuccess={(d) => {
           const until = (d as { trialEndsAt: string | Date }).trialEndsAt;

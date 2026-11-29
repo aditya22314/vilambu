@@ -19,7 +19,7 @@ export function ScoreBadge({
   return (
     <span
       className={cn(
-        "tabular inline-flex items-center gap-1 rounded-full border font-semibold whitespace-nowrap",
+        "tabular inline-flex shrink-0 items-center gap-1 rounded-full border font-semibold whitespace-nowrap",
         size === "sm" ? "h-6 px-2 text-xs [&_svg]:size-3.5" : "h-9 px-3 text-base [&_svg]:size-4",
         isNew
           ? "border-leaf/30 bg-leaf-soft text-secondary-foreground"

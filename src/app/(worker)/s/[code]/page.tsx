@@ -167,7 +167,7 @@ export default async function ShiftPage({ params }: { params: Promise<{ code: st
                 <p className="text-sm font-medium text-white/85">
                   {formatLongDate(event.reportAt, locale)}
                 </p>
-                <dl className="mt-1.5 flex items-end gap-3">
+                <dl className="mt-1.5 flex flex-wrap items-end gap-x-3 gap-y-1">
                   <div>
                     <dt className="text-xs font-semibold text-white/70">{t("shift.report")}</dt>
                     <dd className="tabular text-xl leading-tight font-bold whitespace-nowrap text-white">
@@ -246,9 +246,9 @@ export default async function ShiftPage({ params }: { params: Promise<{ code: st
         {showRoles && (
           <a
             href="#roles"
-            className="bg-leaf-soft border-primary/25 text-secondary-foreground sticky bottom-3 z-20 flex min-h-13 items-center justify-between gap-2 rounded-2xl border px-4 py-2 shadow-[var(--shadow-lift)]"
+            className="bg-leaf-soft border-primary/25 text-secondary-foreground sticky bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-20 flex min-h-13 items-center justify-between gap-2 rounded-2xl border px-4 py-2 shadow-[var(--shadow-lift)]"
           >
-            <h2 id="roles-title" className="text-base leading-snug font-semibold">
+            <h2 id="roles-title" className="min-w-0 text-base leading-snug font-semibold">
               {t("shift.roles")}
             </h2>
             <span className="tabular inline-flex shrink-0 items-center gap-1.5 font-bold">
@@ -282,7 +282,7 @@ export default async function ShiftPage({ params }: { params: Promise<{ code: st
       )}
 
       {showRoles && (
-        <section id="roles" aria-labelledby="roles-title" className="-mt-2 scroll-mt-20 space-y-3">
+        <section id="roles" aria-labelledby="roles-title" className="-mt-2 scroll-mt-3 space-y-3">
           <p className="text-muted-foreground text-[0.95rem]">
             {eligibility.reason === "UNAUTHENTICATED" && <>{t("shift.loginHint")} </>}
             {now < event.reconfirmAt.getTime() &&
@@ -302,17 +302,17 @@ export default async function ShiftPage({ params }: { params: Promise<{ code: st
                 <li
                   key={r.id}
                   id={`role-${r.id}`}
-                  className="bg-card scroll-mt-24 rounded-2xl border p-4 shadow-[var(--shadow-card)]"
+                  className="bg-card scroll-mt-3 rounded-2xl border p-4 shadow-[var(--shadow-card)]"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <h3 className="text-lg font-semibold">{r.name}</h3>
+                      <h3 className="text-lg font-semibold break-words">{r.name}</h3>
                       <p className="text-muted-foreground text-sm font-medium">
                         {t("shift.filled", { filled: r.filled, total: r.headcount })}
                       </p>
                     </div>
-                    <div className="text-right">
-                      <p className="font-display tabular text-2xl leading-none font-bold">
+                    <div className="shrink-0 text-right">
+                      <p className="font-display tabular text-2xl leading-tight font-bold">
                         {t("shift.pay", { amount: r.payPerHead })}
                       </p>
                       <p className="text-muted-foreground text-xs font-semibold">

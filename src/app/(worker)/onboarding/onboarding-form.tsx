@@ -97,7 +97,7 @@ export function OnboardingForm({ next, defaultName }: { next: string; defaultNam
               <label
                 key={a}
                 className={cn(
-                  "bg-card relative flex min-h-12 cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 font-semibold transition-colors",
+                  "bg-card relative flex min-h-12 cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 font-semibold transition-colors [overflow-wrap:anywhere]",
                   "has-[:focus-visible]:ring-ring/50 has-[:focus-visible]:ring-[3px]",
                   selected
                     ? "border-primary bg-leaf-soft text-secondary-foreground border-2"

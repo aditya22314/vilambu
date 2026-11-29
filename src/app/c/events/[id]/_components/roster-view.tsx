@@ -249,7 +249,7 @@ export function RosterView({
       {showTools && (
         <div
           data-roster-tools
-          className="bg-background/95 sticky top-0 z-20 -mx-4 space-y-2 px-4 py-2 backdrop-blur sm:static sm:mx-0 sm:px-0"
+          className="bg-background/95 sticky-below-header bleed-gutter px-gutter z-20 space-y-2 py-2 backdrop-blur sm:static sm:mx-0 sm:px-0"
         >
           <div className="relative">
             <Search
@@ -297,7 +297,7 @@ export function RosterView({
       )}
 
       {/* Roles */}
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         {roles.map((r) => (
           <RoleBlock
             key={r.id}
@@ -539,9 +539,13 @@ function PersonRow({
           </span>
         )}
         <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-1.5">
+          {/* Names wrap (never truncated): two "Fathima K…" rows would be indistinguishable. */}
+          <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
             <span
-              className={cn("truncate font-semibold", deleted && "text-muted-foreground italic")}
+              className={cn(
+                "min-w-0 leading-snug font-semibold break-words",
+                deleted && "text-muted-foreground italic",
+              )}
             >
               {deleted ? t("common.deletedUser") : (c.user.name ?? t("common.noName"))}
             </span>

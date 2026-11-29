@@ -39,12 +39,13 @@ export function VenuePicker({
     onChangeRef.current = onChange;
   }, [onChange]);
 
-  // Init once.
+  // Init once, when the map scrolls near the screen: Leaflet is ~42 KB of JS plus a long task on
+  // a budget phone, and many caterers paste a Maps link and never touch the map.
   useEffect(() => {
     let cancelled = false;
     let loaded = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    (async () => {
+    const init = async () => {
       const L = await import("leaflet");
       if (cancelled || !el.current) return;
       const start: [number, number] = valid(lat, lng) ? [lat, lng] : [11.8745, 75.3704];
@@ -82,9 +83,24 @@ export function VenuePicker({
       });
       map.current = m;
       marker.current = mk;
-    })().catch(() => setState("unavailable"));
+    };
+    const begin = () => void init().catch(() => setState("unavailable"));
+    let io: IntersectionObserver | undefined;
+    if (typeof IntersectionObserver === "undefined" || !el.current) begin();
+    else {
+      io = new IntersectionObserver(
+        (entries) => {
+          if (!entries.some((e) => e.isIntersecting)) return;
+          io?.disconnect();
+          begin();
+        },
+        { rootMargin: "300px 0px" },
+      );
+      io.observe(el.current);
+    }
     return () => {
       cancelled = true;
+      io?.disconnect();
       if (timer) clearTimeout(timer);
       map.current?.remove();
       map.current = null;

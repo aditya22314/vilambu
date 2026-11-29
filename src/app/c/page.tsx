@@ -38,7 +38,7 @@ export default async function CatererHome({
   const now = Date.now();
 
   return (
-    <div className={cn("space-y-6", canCreate && "max-sm:pb-16")}>
+    <div className="space-y-6">
       {user.memberships.length > 1 && (
         <nav className="flex gap-2 overflow-x-auto pb-1" aria-label="Caterers">
           {user.memberships.map((m) => (
@@ -111,7 +111,7 @@ export default async function CatererHome({
             }
           />
         ) : (
-          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {data.upcoming.map((e) => (
               <li key={e.id} className="contents">
                 <EventCard e={e} locale={locale} now={now} />
@@ -160,18 +160,21 @@ export default async function CatererHome({
         )}
       </section>
 
-      {/* Mobile: floating "New event" */}
+      {/* Mobile: floating "New event". Sticky (not fixed): it floats while the lists scroll, then
+          rests after them, so it never covers the last row or the footer links. */}
       {canCreate && (
-        <Link
-          href={newEventHref}
-          className={cn(
-            buttonVariants({ size: "lg" }),
-            "fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 rounded-full shadow-[var(--shadow-lift)] sm:hidden",
-          )}
-        >
-          <Plus aria-hidden />
-          {t("caterer.newEvent")}
-        </Link>
+        <div className="pointer-events-none sticky bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 flex justify-end sm:hidden">
+          <Link
+            href={newEventHref}
+            className={cn(
+              buttonVariants({ size: "lg" }),
+              "pointer-events-auto rounded-full shadow-[var(--shadow-lift)]",
+            )}
+          >
+            <Plus aria-hidden />
+            {t("caterer.newEvent")}
+          </Link>
+        </div>
       )}
     </div>
   );

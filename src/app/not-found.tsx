@@ -7,7 +7,7 @@ import { buttonVariants } from "@/components/ui/button";
 export default async function NotFound() {
   const t = await getTranslations();
   return (
-    <div className="flex min-h-dvh flex-col items-center px-4 py-10">
+    <div className="px-gutter flex min-h-dvh flex-col items-center py-10">
       <Link href="/">
         <Logo />
       </Link>

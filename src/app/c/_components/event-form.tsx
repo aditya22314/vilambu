@@ -298,7 +298,7 @@ export function EventForm({
   });
 
   return (
-    <form onSubmit={onSubmit} noValidate className="space-y-5 pb-24 sm:pb-0">
+    <form onSubmit={onSubmit} noValidate className="space-y-5">
       {initial.copiedFrom && (
         <p className="bg-leaf-soft text-secondary-foreground flex items-start gap-2 rounded-xl px-3 py-2.5 text-sm font-medium">
           <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -419,7 +419,7 @@ export function EventForm({
         <div
           id="venue-pin"
           className={cn(
-            "scroll-mt-24 space-y-2",
+            "scroll-mt-3 space-y-2",
             pinWarned &&
               !pinSet &&
               "border-attn/50 bg-attn-soft -mx-2 rounded-xl border border-dashed p-2",
@@ -498,7 +498,7 @@ export function EventForm({
         <ul className="space-y-3">
           {roles.fields.map((f, i) => (
             <li key={f.id} className="bg-paper rounded-2xl border p-3">
-              <div className="grid grid-cols-[1fr_auto] gap-x-2 gap-y-3 sm:grid-cols-[1.6fr_1fr_1fr_auto] sm:items-end">
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-3 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
                 <Field
                   label={t("eventForm.roleName")}
                   htmlFor={`roles.${i}.name`}
@@ -724,7 +724,7 @@ export function EventForm({
 
           <fieldset className="space-y-2">
             <legend className="mb-2 font-semibold">{t("eventForm.opensAt")}</legend>
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {(["now", "later"] as const).map((mode) => (
                 <label
                   key={mode}
@@ -783,8 +783,12 @@ export function EventForm({
 
       {eventId && <p className="text-muted-foreground text-sm">{t("eventForm.editNote")}</p>}
 
-      {/* Sticky submit on mobile */}
-      <div className="bg-background/95 safe-bottom fixed inset-x-0 bottom-0 z-30 border-t px-4 pt-3 backdrop-blur sm:static sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
+      {/* Sticky submit on mobile. Sticky (not fixed) so it rests at the end of the form and never
+          covers the footer; it sits under the keyboard like any bottom bar. */}
+      <div
+        data-sticky-submit
+        className="bg-background/95 safe-bottom px-gutter bleed-gutter sticky bottom-0 z-30 border-t pt-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none"
+      >
         <Button
           type="submit"
           size="lg"

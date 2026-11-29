@@ -100,7 +100,7 @@ export default async function MePage() {
       )}
 
       {/* Profile + score */}
-      <section className="bg-card rounded-3xl border p-5 shadow-[var(--shadow-card)]">
+      <section className="bg-card @container rounded-3xl border p-5 shadow-[var(--shadow-card)]">
         <div className="flex items-center gap-4">
           <span
             aria-hidden
@@ -109,15 +109,15 @@ export default async function MePage() {
             {(user.name ?? "?").trim().charAt(0).toUpperCase()}
           </span>
           <div className="min-w-0 flex-1">
-            <h1 className="text-2xl font-semibold break-words">
+            <h1 className="text-2xl font-semibold break-words @max-[17rem]:text-xl">
               {t("me.hello", { name: user.name ?? "" })}
             </h1>
             {area && <p className="text-muted-foreground text-sm">{area}</p>}
           </div>
         </div>
         <div className="bg-paper mt-4 rounded-2xl border p-4">
-          <div className="flex items-center justify-between gap-3">
-            <span className="font-semibold">{t("me.score")}</span>
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <span className="min-w-0 font-semibold">{t("me.score")}</span>
             <ScoreBadge score={p?.score} size="lg" />
           </div>
           <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
@@ -128,9 +128,11 @@ export default async function MePage() {
                 ["lateDrops", p?.lateDrop ?? 0],
               ] as const
             ).map(([k, v]) => (
-              <div key={k} className="bg-card rounded-xl border px-1 py-2">
+              <div key={k} className="bg-card min-w-0 rounded-xl border px-1.5 py-2">
                 <dd className="font-display tabular text-xl font-bold">{v}</dd>
-                <dt className="text-muted-foreground text-xs font-semibold">{t(`me.${k}`)}</dt>
+                <dt className="text-muted-foreground text-xs leading-snug font-semibold [overflow-wrap:anywhere]">
+                  {t(`me.${k}`)}
+                </dt>
               </div>
             ))}
           </dl>

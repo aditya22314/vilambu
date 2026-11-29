@@ -25,7 +25,11 @@ export function LocaleSwitcher({ className }: { className?: string }) {
       onClick={() => start(() => setLocaleAction(next).then(() => undefined))}
     >
       <Languages className="text-primary size-4" aria-hidden />
-      {next === "en" ? t("switchToEnglish") : t("switchToMalayalam")}
+      {/* "മലയാളം" in the display face: on English pages that is the only Malayalam body text, and
+          Anek's Malayalam subset is already loaded for the logo, so Noto Malayalam (~89 KB) isn't. */}
+      <span className={next === "ml" ? "font-display" : undefined}>
+        {next === "en" ? t("switchToEnglish") : t("switchToMalayalam")}
+      </span>
     </button>
   );
 }
