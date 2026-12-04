@@ -651,3 +651,16 @@ subject)`. Rows are purged by the daily billing cron (`purge-rate-limits` step).
 - `npm run build` in the repo rewrites `.next`, which the `:3000` server serves from. Restart it if
   its pages 404 on chunks.
 - Owner checklist: "Before launch" in `docs/SECURITY_AUDIT.md`.
+
+---
+
+## 8. Agent development setup
+
+Added a product PRD, three feature specs tied to existing code and tests, a task plan template,
+and a development workflow. Updated `AGENTS.md` and the README to link the documents. The original
+MVP build spec remains the detailed historical reference. This branch contains documentation changes.
+
+Verified relative links and formatting for the new and revised guides. Typecheck, all 157 tests,
+and the production build passed using local database settings and a local session secret. Lint
+completed with one existing unused-parameter warning in `src/server/auth/firebase-admin.ts`.
+Pilot measure baselines and targets are open product decisions.

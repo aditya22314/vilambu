@@ -8,11 +8,54 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
-## Vilambu project notes (for all agents)
+# Developing Vilambu with agents
 
-- Product spec: `VILAMBU_SPEC.md`. Hand-over log: `docs/AGENT_LOG.md` — read it first, append your section when done.
-- Business logic lives in `src/server/services/*` (take a `Ctx`); server actions in `src/server/actions/*`
-  are thin wrappers (auth → Zod → service). Read models for pages are in `src/server/queries/*`.
-- Prisma 7 + `@prisma/adapter-pg`. The native schema-engine can't be downloaded in the sandbox, so
-  migrations run through `scripts/prisma-wasm.mjs` (`npm run db:migrate`, `npm run db:migrate:create -- <name>`).
-- Before finishing: `npm run lint && npx tsc --noEmit && npm test && npm run build`.
+Vilambu helps Kerala caterers fill event crews from a link shared in WhatsApp. It is a mobile-first
+Next.js app with Malayalam and English UI, PostgreSQL, Prisma, and Inngest.
+
+## Start here
+
+1. Read the [PRD](docs/PRD.md) for product intent and the [feature specs](docs/specs/README.md) for
+   behavior and acceptance criteria. Use the [original MVP spec](VILAMBU_SPEC.md) for detailed
+   rules and historical context.
+2. Read the relevant handover entries in the [agent log](docs/AGENT_LOG.md), then inspect the
+   feature's current code and tests. Use the [design guide](docs/DESIGN.md) for UI work and the
+   [deployment guide](docs/DEPLOY.md) for release work. An old handover entry may describe behavior
+   that has since changed.
+3. Follow the [development workflow](docs/DEVELOPMENT_WORKFLOW.md). For multi-step changes, record
+   the outcome, acceptance criteria, and verification plan using the
+   [task plan template](docs/TASK_PLAN_TEMPLATE.md).
+
+## Where changes belong
+
+| Concern                              | Location                                       |
+| ------------------------------------ | ---------------------------------------------- |
+| Pages, layouts, and API entry points | `src/app/`                                     |
+| Authentication and session handling  | `src/server/auth/`, `src/app/api/auth/`        |
+| Input validation and action wrappers | `src/lib/validators/`, `src/server/actions/`   |
+| Business rules and writes            | `src/server/services/` with `Ctx`              |
+| Page and roster read models          | `src/server/queries/`                          |
+| Scheduled jobs                       | `src/server/inngest/`                          |
+| Schema, migrations, and seed data    | `prisma/`                                      |
+| Malayalam and English messages       | `src/messages/ml.json`, `src/messages/en.json` |
+| Automated tests and fixtures         | `tests/`                                       |
+
+## Rules to preserve
+
+- Keep server actions thin. Validate the input, establish the actor, and call the service. Enforce
+  ownership and role checks on the server for each affected resource.
+- Keep capacity-changing operations transactional. Reuse the shared role lock and preserve the
+  one-claim-per-worker-per-event constraint. Send notifications and app events after commit.
+- Keep time comparisons on the server, store UTC, and display event times in `Asia/Kolkata`. Use
+  the shared event time helpers and injected clock for deadline tests.
+- Keep scheduled work safe to retry. Timing edits and cancellations can leave stale jobs queued,
+  so preserve the version and status checks. Use the migration scripts documented in the
+  [README](README.md) and include the schema snapshot with a new migration.
+- Add user-facing copy to both language catalogs. Check mobile layouts and the relevant loading,
+  empty, error, and retry states when changing a flow.
+
+## Verify and hand off
+
+Run the checks in the [workflow](docs/DEVELOPMENT_WORKFLOW.md#verification), including the full
+project checks for application changes. Report which checks ran and any gaps. Append a short
+handover to [the agent log](docs/AGENT_LOG.md) with the scope, decisions, results, and open items.

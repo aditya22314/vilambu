@@ -1,7 +1,9 @@
 # Vilambu
 
 Mobile-first PWA for Kerala caterers to fill event serving crews from one WhatsApp link.
-Spec: [`VILAMBU_SPEC.md`](./VILAMBU_SPEC.md) · Agent hand-over log: [`docs/AGENT_LOG.md`](./docs/AGENT_LOG.md)
+[Product requirements](docs/PRD.md) · [Feature specs](docs/specs/README.md) ·
+[Agent instructions](AGENTS.md) · [Development workflow](docs/DEVELOPMENT_WORKFLOW.md) ·
+[Original MVP spec](VILAMBU_SPEC.md) · [Handover log](docs/AGENT_LOG.md)
 
 **Stack:** Next.js 16 (App Router, TypeScript strict) · Tailwind 4 + shadcn/ui · PostgreSQL + Prisma 7
 (driver adapter `pg`) · Inngest v4 · Web Push (`web-push`) · Firebase Phone Auth → own JWT cookie (`jose`) ·
@@ -9,15 +11,20 @@ Zod 4 · next-intl (ml default, en) · Vitest.
 
 ## Quick start (local)
 
+Use Node.js 22 and a local PostgreSQL instance. Match `DATABASE_URL` and `TEST_DATABASE_URL` to
+your local database credentials. The seed command clears existing data in `DATABASE_URL`.
+
 ```bash
 # 1. Postgres 16 running locally with databases `vilambu` and `vilambu_test`
 sudo service postgresql start
 
 # 2. Install (runs `prisma generate` via postinstall)
-npm install
+npm ci
 
-# 3. Env — copy and fill. .env.local is already set up in this sandbox.
-cp .env.example .env.local   # set SESSION_SECRET (openssl rand -base64 32), AUTH_DEV_BYPASS=true
+# 3. Create .env.local if needed, then fill in the database URLs and local settings
+test -f .env.local || cp .env.example .env.local
+# Set SESSION_SECRET (openssl rand -base64 32) and AUTH_DEV_BYPASS=true.
+# Set INNGEST_DISABLED=true for local work without the Inngest dev server.
 
 # 4. Database
 npm run db:migrate           # apply migrations to DATABASE_URL
